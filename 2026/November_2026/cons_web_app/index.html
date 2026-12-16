@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0F2027">
+    <meta name="description" content="Find public-service guidance, build your CV, and discover work opportunities in Rwanda with Umufasha.">
+    <title>Umufasha — Services, skills and opportunity</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=umufasha-notifications-mobile">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="Umufasha home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>Umufasha</span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-action="browse-services">Public services</button>
+        <div class="nav-dropdown">
+          <button class="nav-link nav-dropdown-toggle" type="button" data-action="toggle-work-menu" aria-expanded="false" aria-controls="work-menu">
+            Find work <span class="dropdown-caret" aria-hidden="true">⌄</span>
+          </button>
+          <div class="work-dropdown-menu" id="work-menu" hidden>
+            <button type="button" class="work-dropdown-option" data-view="job">All jobs</button>
+            <button type="button" class="work-dropdown-option" data-view="internship">Internships</button>
+          </div>
+        </div>
+        <button class="nav-link" data-action="post-job">Post a Job</button>
+        <button class="nav-link" data-action="cv-builder">Build a CV</button>
+        <a class="nav-link" href="#contact">Contact</a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button theme-toggle" type="button" data-action="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.6A8.5 8.5 0 0 1 8.4 3.8 8.6 8.6 0 1 0 20.2 15.6Z"/></svg>
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+        </button>
+        <label class="sr-only" for="language-select">Language</label>
+        <select class="language-select" id="language-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="rw">Kinyarwanda</option>
+          <option value="fr">Français</option>
+        </select>
+        <button class="icon-button notification-button" data-action="notifications" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+          <span class="notification-count" aria-hidden="true" hidden></span>
+          <span class="sr-only notification-live" role="status" aria-live="polite"></span>
+        </button>
+        <button class="button button-outline header-login" data-action="login">Log in</button>
+        <button class="button button-dark header-join" data-action="signup">Join free <span aria-hidden="true">↗</span></button>
+        <button class="avatar-button" data-action="dashboard" aria-label="Open your dashboard">
+          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=96&q=80" alt="">
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> YOUR NEIGHBORHOOD, CONNECTED</div>
+          <h1>Services, skills<br><span>and opportunity.</span></h1>
+          <p>Find public-service guidance, build your CV, and discover jobs and local services across Rwanda.</p>
+          <form class="search-bar" id="search-form">
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+              <span class="sr-only">What are you looking for?</span>
+              <input id="search-input" type="search" placeholder="Try “designer” or “tutor”">
+            </label>
+            <span class="search-divider"></span>
+            <label class="search-field location-field">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/></svg>
+              <span class="sr-only">Location</span>
+              <input id="location-input" type="search" placeholder="District or city">
+            </label>
+            <button class="search-submit" type="submit" aria-label="Search listings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 14 0M13 6l6 6-6 6"/></svg></button>
+          </form>
+          <div class="hero-cta-row">
+            <button class="button button-dark" data-action="browse-services">Explore public services <span aria-hidden="true">↗</span></button>
+            <button class="button button-outline" data-view="job">Find work</button>
+          </div>
+          <div class="hero-footnote"><span class="online-pulse"></span> Clear guidance. More ways to move forward.</div>
+        </div>
+        <div class="hero-art" role="group" aria-roledescription="carousel" aria-label="Work and housing highlights">
+          <img class="hero-image" src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1100&q=85" alt="Construction professionals working on a building">
+          <div class="image-wash"></div>
+          <div class="floating-note">
+            <span class="note-icon">✳</span>
+            <span><strong data-hero-title>Construction</strong><br><span data-hero-description>Building better, together.</span></span>
+          </div>
+          <div class="hero-image-caption"><span class="caption-dot"></span><span data-hero-caption>BUILDING & CONSTRUCTION</span></div>
+        </div>
+        <div class="hero-carousel-controls" aria-label="Choose a highlight">
+          <button type="button" class="hero-carousel-arrow" data-hero-step="-1" aria-label="Previous highlight">‹</button>
+          <div class="hero-carousel-dots" role="group" aria-label="Highlights">
+            <button type="button" data-hero-slide="0" aria-label="Show construction highlight" aria-pressed="true"></button>
+            <button type="button" data-hero-slide="1" aria-label="Show interior design highlight" aria-pressed="false"></button>
+            <button type="button" data-hero-slide="2" aria-label="Show project management highlight" aria-pressed="false"></button>
+            <button type="button" data-hero-slide="3" aria-label="Show real estate and housing highlight" aria-pressed="false"></button>
+          </div>
+          <button type="button" class="hero-carousel-arrow" data-hero-step="1" aria-label="Next highlight">›</button>
+        </div>
+        <div class="hero-ornament" aria-hidden="true">✳</div>
+      </section>
+
+      <section class="service-directory" id="public-services" aria-labelledby="services-title">
+        <div class="directory-heading">
+          <div>
+            <p class="section-kicker">PUBLIC SERVICE DIRECTORY</p>
+            <h2 id="services-title">Find a service, know what to expect.</h2>
+            <p class="directory-intro">Explore common topics and follow the official channel for current requirements.</p>
+          </div>
+          <label class="directory-search">
+            <span class="sr-only">Search public service topics</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+            <input id="service-search" type="search" placeholder="Search service topics">
+          </label>
+        </div>
+        <div class="service-directory-grid" id="service-directory-grid" aria-live="polite"></div>
+        <p class="directory-disclaimer"><strong>Information only:</strong> Topics are starting points, not a confirmed live service catalogue. Umufasha does not submit government applications or collect service documents. Check availability, eligibility, fees, and steps with the responsible institution.</p>
+      </section>
+
+      <section class="category-section" aria-label="Browse categories">
+        <div class="category-heading">
+          <div><p class="section-kicker">JOBS · SKILLS · LOCAL SERVICES</p><h2>Find the right opportunity.</h2></div>
+          <div class="category-actions"><button class="text-link" data-action="create-listing">Post an opportunity <span aria-hidden="true">↗</span></button><button class="text-link" data-action="clear-filters">See all categories <span aria-hidden="true">↗</span></button></div>
+        </div>
+        <div class="category-list">
+          <button class="category-card selected" data-category="All"><span class="category-icon icon-all">✳</span><span>Everything</span></button>
+          <button class="category-card" data-category="Construction & building"><span class="category-icon icon-construction">⌂</span><span>Construction & building</span></button>
+          <button class="category-card" data-category="Home services"><span class="category-icon icon-home">⌂</span><span>Home services</span></button>
+          <button class="category-card" data-category="Design & tech"><span class="category-icon icon-tech">✳</span><span>Design & tech</span></button>
+          <button class="category-card" data-category="Tutoring"><span class="category-icon icon-tutor">⌁</span><span>Tutoring</span></button>
+          <button class="category-card" data-category="Food & events"><span class="category-icon icon-food">◒</span><span>Food & events</span></button>
+          <button class="category-card" data-category="Wellness"><span class="category-icon icon-wellness">✿</span><span>Wellness</span></button>
+          <button class="category-card" data-category="Other"><span class="category-icon icon-more">···</span><span>More</span></button>
+        </div>
+      </section>
+
+      <section class="marketplace-section" id="listings">
+        <div class="listing-main">
+          <div class="list-heading">
+            <div>
+              <p class="section-kicker" id="listing-kicker">LOCAL WORK & OPPORTUNITIES</p>
+              <h2 id="listing-title">Opportunities around you<span class="heading-period">.</span></h2>
+            </div>
+            <button class="sort-button" id="sort-button" data-sort="recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/></svg> <span>Most recent</span> <b aria-hidden="true">⌄</b></button>
+          </div>
+          <div class="filter-row" role="group" aria-label="Filter listing type">
+            <button class="filter-chip active" data-view="all">All nearby <span class="chip-count" id="all-count">0</span></button>
+            <button class="filter-chip" data-view="service">Services</button>
+            <button class="filter-chip" data-view="job">Jobs</button>
+            <button class="filter-chip" data-view="internship">Internships</button>
+            <button class="filter-chip" data-view="request">Requests</button>
+            <span class="filter-spacer"></span>
+            <button class="verified-filter" id="verified-filter" aria-pressed="false"><span class="verified-check">✓</span> Verified only</button>
+          </div>
+          <div class="results-meta"><span id="results-label">Showing the latest in your community</span><button class="clear-link" id="clear-search" hidden>Clear search <span>×</span></button></div>
+          <div class="listing-grid" id="listing-grid" aria-live="polite"></div>
+          <div class="empty-state" id="empty-state" hidden>
+            <span class="empty-illustration">⌕</span>
+            <h3>No matches just yet</h3>
+            <p>Try a different search, or be the first to post what your neighborhood needs.</p>
+            <button class="button button-dark" data-action="create-request">Post a request <span>↗</span></button>
+          </div>
+          <button class="load-more" id="load-more" data-action="load-more">That’s everything nearby <span>✳</span></button>
+        </div>
+        <aside class="community-sidebar">
+          <div class="post-card">
+            <div class="post-card-top"><span class="post-spark">✳</span><span class="post-label">YOUR NEXT STEP STARTS HERE</span></div>
+            <h3>Ready for<br>your next role?</h3>
+            <p>Build a clear CV and take it with you wherever you apply.</p>
+            <button class="button button-light" data-action="cv-builder">Build your CV <span>↗</span></button>
+            <div class="post-card-art" aria-hidden="true"><span class="art-sun"></span><span class="art-hill art-hill-one"></span><span class="art-hill art-hill-two"></span><span class="art-flower">✿</span></div>
+          </div>
+          <div class="trust-card">
+            <div class="trust-heading"><span class="shield-icon">✓</span><span>Official service steps</span></div>
+            <p>Service topics are for discovery. Always confirm current requirements with the responsible institution.</p>
+            <button class="text-link" data-action="browse-services">Browse the directory <span>↗</span></button>
+          </div>
+          <div class="trust-card">
+            <div class="trust-heading"><span class="shield-icon">◎</span><span>Looking for a job?</span></div>
+            <p>Explore opportunities and apply with the CV details you choose to share.</p>
+            <button class="text-link" data-view="job">Explore jobs <span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="sidebar-community"><div class="community-avatars"><img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=72&q=75" alt=""><img src="https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&w=72&q=75" alt=""><img src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=72&q=75" alt=""><span>+</span></div><p><strong>Good work travels.</strong><br>Invite a neighbor to join in.</p></div>
+        </aside>
+      </section>
+
+      <section class="bottom-cta">
+        <div><span class="bottom-asterisk">✳</span><div><h2>Take your next step.<br><span>Make it count.</span></h2><p>Find trusted service information, present your skills, and connect with opportunities.</p></div></div>
+        <button class="button button-dark" data-action="cv-builder">Build your CV <span>↗</span></button>
+      </section>
+      <section class="testimonials-section" id="testimonials" aria-labelledby="testimonials-title">
+        <div class="testimonials-heading">
+          <p class="section-kicker">COMMUNITY STORIES</p>
+          <h2 id="testimonials-title">Testimonials &amp; completed work.</h2>
+          <p>We’re preparing client-approved stories about finished projects, permit support, and consultations. No client reviews or project claims are published here yet.</p>
+        </div>
+        <div class="testimonials-grid">
+          <article class="testimonial-card">
+            <span class="testimonial-icon" aria-hidden="true">⌂</span>
+            <p class="testimonial-type">PROJECT COMPLETED</p>
+            <h3>Completed projects</h3>
+            <p>Verified stories about work delivered, from project scope through final handover.</p>
+            <span class="testimonial-status">Client story coming soon</span>
+          </article>
+          <article class="testimonial-card">
+            <span class="testimonial-icon" aria-hidden="true">✓</span>
+            <p class="testimonial-type">PERMIT SUPPORT</p>
+            <h3>Permits supported</h3>
+            <p>Client-approved accounts of guidance with permit steps and required documentation.</p>
+            <span class="testimonial-status">Client story coming soon</span>
+          </article>
+          <article class="testimonial-card">
+            <span class="testimonial-icon" aria-hidden="true">✳</span>
+            <p class="testimonial-type">CONSULTATION</p>
+            <h3>Consultations completed</h3>
+            <p>Experiences shared by clients after a completed project or professional consultation.</p>
+            <span class="testimonial-status">Client story coming soon</span>
+          </article>
+        </div>
+        <a class="testimonials-contact" href="#contact">Have a completed project or consultation to share? Contact us <span aria-hidden="true">↗</span></a>
+      </section>
+    </main>
+
+    <section class="contact-section" id="contact" aria-labelledby="contact-title">
+      <div class="contact-heading">
+        <p class="section-kicker">GET IN TOUCH</p>
+        <h2 id="contact-title">Contact Umufasha.</h2>
+        <p>Share a suggestion or tell us about a project you need help with. Your message goes to our team and appears in the admin inbox.</p>
+      </div>
+      <div class="contact-content">
+        <div class="contact-details">
+          <h3>We’d love to hear from you</h3>
+          <a href="mailto:husaynomar2020@gmail.com">husaynomar2020@gmail.com</a>
+          <a href="tel:+250788293009">+250 788 293 009</a>
+          <div class="contact-socials" aria-label="Umufasha online">
+            <a href="https://linkedin.com/in/hussein-omar-440a491aa" target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">↗</span></a>
+            <a href="https://hussein-graphix.epizy.com" target="_blank" rel="noopener noreferrer">Website <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <form class="contact-form" id="contact-form">
+          <div class="form-grid">
+            <div class="form-field"><label for="contact-name">Your name</label><input id="contact-name" name="name" maxlength="100" required autocomplete="name"></div>
+            <div class="form-field"><label for="contact-email">Email address</label><input id="contact-email" name="email" type="email" maxlength="254" required autocomplete="email"></div>
+            <div class="form-field full"><label for="contact-topic">What can we help with?</label><select id="contact-topic" name="topic" required><option value="">Choose a topic</option><option>Suggestion</option><option>Project help</option><option>General question</option></select></div>
+            <div class="form-field full"><label for="contact-message">Your message</label><textarea id="contact-message" name="message" minlength="10" maxlength="2000" required placeholder="Tell us a little more..."></textarea></div>
+          </div>
+          <p class="form-hint">We’ll use your contact details only to reply to this message.</p>
+          <p class="contact-feedback" id="contact-feedback" role="status" aria-live="polite" hidden></p>
+          <button class="button button-dark" type="submit">Send message <span aria-hidden="true">↗</span></button>
+        </form>
+      </div>
+    </section>
+
+    <footer class="site-footer"><a class="brand footer-brand" href="#" aria-label="Umufasha home"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span><span>Umufasha</span></a><span>Services, skills and opportunity.</span><div><a href="#" data-action="safety">Community promise</a><a href="#contact">Contact</a><span>© 2026 Umufasha</span></div></footer>
+
+    <div class="modal-backdrop" id="modal-backdrop" hidden>
+      <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button class="modal-close" data-action="close-modal" aria-label="Close dialog">×</button>
+        <div id="modal-content"></div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js"></script>
+    <script src="auth-config.js?v=umufasha"></script>
+    <script src="vite-version/translations.js?v=umufasha-notifications-final"></script>
+    <script src="app.js?v=umufasha-notifications-final2"></script>
+  </body>
+</html>
