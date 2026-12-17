@@ -31,7 +31,6 @@ const contactInfo = [
 export default function ContactPage() {
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
   const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -39,11 +38,16 @@ export default function ContactPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-    }, 1200);
+    const message = [
+      'Hello Kigali Protein Store,',
+      `Name: ${form.name.trim()}`,
+      `Email: ${form.email.trim()}`,
+      `Subject: ${form.subject}`,
+      '',
+      form.message.trim(),
+    ].join('\n');
+    window.open(`https://wa.me/250788293009?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+    setSubmitted(true);
   };
 
   return (
@@ -88,9 +92,9 @@ export default function ContactPage() {
               {submitted ? (
                 <div className="text-center py-16">
                   <CheckCircle size={56} className="text-green-500 mx-auto mb-4" />
-                  <h3 className="text-white font-bold text-xl mb-2">Message Sent!</h3>
+                  <h3 className="text-white font-bold text-xl mb-2">WhatsApp Opened</h3>
                   <p className="text-zinc-400">
-                    Thank you for reaching out. Our team will get back to you within 24 hours.
+                    Review and send the prepared message in WhatsApp to contact our team.
                   </p>
                   <button
                     onClick={() => { setSubmitted(false); setForm({ name: '', email: '', subject: '', message: '' }); }}
@@ -175,20 +179,10 @@ export default function ContactPage() {
 
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="btn-primary w-full justify-center py-4 text-base disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="btn-primary w-full justify-center py-4 text-base"
                   >
-                    {loading ? (
-                      <>
-                        <span className="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                        Sending...
-                      </>
-                    ) : (
-                      <>
-                        <Send size={18} />
-                        Send Message
-                      </>
-                    )}
+                    <Send size={18} />
+                    Send via WhatsApp
                   </button>
                 </form>
               )}

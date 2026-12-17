@@ -1,91 +1,327 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase';
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: 'customer' | 'admin';
+  phoneNumber: string;
+  location: string;
+  emailNotifications: boolean;
+  profileSettingsAvailable: boolean;
+  locationAvailable: boolean;
 }
 
-interface StoredUser extends User {
-  password: string;
+interface AuthResult {
+  success: boolean;
+  message?: string;
 }
+
+export interface ProfileSettings {
+  name: string;
+  phoneNumber: string;
+  location: string;
+  emailNotifications: boolean;
+}
+
+interface ProfileRow {
+  id: string;
+  full_name: string;
+  email: string;
+  role: 'customer' | 'admin';
+  phone_number: string | null;
+  location?: string | null;
+  email_notifications: boolean;
+}
+
+const isMissingProfileSettingsSchema = (error: { code?: string; message: string }) => {
+  const message = error.message.toLowerCase();
+  const missingSettingsColumn =
+    message.includes('phone_number')
+    || message.includes('email_notifications')
+    || message.includes('location');
+  return missingSettingsColumn && (
+    error.code === '42703'
+    || error.code === 'PGRST204'
+    || message.includes('does not exist')
+    || message.includes('schema cache')
+  );
+};
 
 interface AuthContextValue {
   user: User | null;
-  login: (email: string, password: string) => { success: boolean; message?: string };
-  register: (name: string, email: string, password: string) => { success: boolean; message?: string };
-  logout: () => void;
+  loading: boolean;
+  error: string | null;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  register: (name: string, email: string, password: string) => Promise<AuthResult>;
+  updateProfile: (settings: ProfileSettings) => Promise<AuthResult>;
+  logout: () => Promise<AuthResult>;
 }
-
-const USERS_KEY = 'kps-users';
-const SESSION_KEY = 'kps-session';
-const ADMIN: StoredUser = {
-  id: 'admin-kps',
-  name: 'Kigali Protein Store Admin',
-  email: 'admin@kigaliproteinstore.rw',
-  password: 'admin123',
-  role: 'admin',
-};
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const getUsers = (): StoredUser[] => {
-  const saved = localStorage.getItem(USERS_KEY);
-  const users: StoredUser[] = saved ? JSON.parse(saved) : [];
-  return users.some((user) => user.email === ADMIN.email) ? users : [ADMIN, ...users];
+const getProfile = async (authUser: SupabaseUser): Promise<User> => {
+  if (!supabase) throw new Error('Supabase is not configured.');
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, role')
+    .eq('id', authUser.id)
+    .single();
+
+  if (error) throw new Error(`Could not load your account profile: ${error.message}`);
+  if (data.role !== 'customer' && data.role !== 'admin') {
+    throw new Error('Your account has an invalid role. Contact the store administrator.');
+  }
+
+  const { data: settings, error: settingsError } = await supabase
+    .from('profiles')
+    .select('phone_number, email_notifications')
+    .eq('id', authUser.id)
+    .single();
+  if (settingsError && !isMissingProfileSettingsSchema(settingsError)) {
+    throw new Error(`Could not load your account settings: ${settingsError.message}`);
+  }
+
+  let location: string | null = null;
+  let locationAvailable = false;
+  if (!settingsError) {
+    const { data: locationData, error: locationError } = await supabase
+      .from('profiles')
+      .select('location')
+      .eq('id', authUser.id)
+      .single();
+    if (locationError && !isMissingProfileSettingsSchema(locationError)) {
+      throw new Error(`Could not load your account location: ${locationError.message}`);
+    }
+    if (!locationError) {
+      location = locationData.location;
+      locationAvailable = true;
+    }
+  }
+
+  return {
+    id: data.id,
+    name: data.full_name,
+    email: data.email,
+    role: data.role,
+    phoneNumber: settings?.phone_number || '',
+    location: location || '',
+    emailNotifications: settings?.email_notifications || false,
+    profileSettingsAvailable: !settingsError,
+    locationAvailable,
+  };
 };
 
-const saveUsers = (users: StoredUser[]) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : 'An unexpected authentication error occurred.';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem(SESSION_KEY);
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    saveUsers(getUsers());
-  }, []);
-
-  const login = (email: string, password: string) => {
-    const found = getUsers().find(
-      (storedUser) => storedUser.email.toLowerCase() === email.trim().toLowerCase() && storedUser.password === password
-    );
-    if (!found) return { success: false, message: 'Incorrect email or password.' };
-
-    const session: User = { id: found.id, name: found.name, email: found.email, role: found.role };
-    setUser(session);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    return { success: true };
-  };
-
-  const register = (name: string, email: string, password: string) => {
-    const users = getUsers();
-    if (users.some((storedUser) => storedUser.email.toLowerCase() === email.trim().toLowerCase())) {
-      return { success: false, message: 'An account already exists with that email.' };
+    const client = supabase;
+    if (!client) {
+      setLoading(false);
+      return;
     }
 
-    const newUser: StoredUser = {
-      id: `customer-${Date.now()}`,
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      password,
-      role: 'customer',
+    let active = true;
+
+    const applySession = async (sessionUser: SupabaseUser | null) => {
+      if (!sessionUser) {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const profile = await getProfile(sessionUser);
+        if (active) {
+          setUser(profile);
+          setErrorMessage(null);
+        }
+      } catch (error) {
+        const { error: signOutError } = await client.auth.signOut();
+        if (active) {
+          setUser(null);
+          const message = getErrorMessage(error);
+          setErrorMessage(signOutError ? `${message} Sign-out also failed: ${signOutError.message}` : message);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
     };
-    saveUsers([...users, newUser]);
-    const session: User = { id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role };
-    setUser(session);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+
+    void client.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        if (active) {
+          setErrorMessage(`Could not restore your session: ${error.message}`);
+          setLoading(false);
+        }
+        return;
+      }
+      return applySession(data.session?.user || null);
+    }).catch((error: unknown) => {
+      if (active) {
+        setErrorMessage(getErrorMessage(error));
+        setLoading(false);
+      }
+    });
+
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
+      queueMicrotask(() => {
+        void applySession(session?.user || null);
+      });
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const login = async (email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) {
+      return { success: false, message: 'Admin/customer login is unavailable until Supabase is configured.' };
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) return { success: false, message: error.message };
+    if (!data.user) return { success: false, message: 'Authentication returned no user.' };
+
+    try {
+      const profile = await getProfile(data.user);
+      setUser(profile);
+      setErrorMessage(null);
+      return { success: true };
+    } catch (profileError) {
+      const { error: signOutError } = await supabase.auth.signOut();
+      const message = getErrorMessage(profileError);
+      return {
+        success: false,
+        message: signOutError ? `${message} Sign-out also failed: ${signOutError.message}` : message,
+      };
+    }
+  };
+
+  const register = async (name: string, email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) {
+      return { success: false, message: 'Account registration is unavailable until Supabase is configured.' };
+    }
+
+    const trimmedName = name.trim();
+    if (!trimmedName) return { success: false, message: 'Please enter your name.' };
+    if (password.length < 6) return { success: false, message: 'Password must contain at least 6 characters.' };
+
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: { data: { full_name: trimmedName } },
+    });
+    if (error) return { success: false, message: error.message };
+    if (!data.session || !data.user) {
+      return { success: true, message: 'Check your email to confirm your account, then sign in.' };
+    }
+
+    try {
+      const profile = await getProfile(data.user);
+      setUser(profile);
+      setErrorMessage(null);
+      return { success: true };
+    } catch (profileError) {
+      const { error: signOutError } = await supabase.auth.signOut();
+      const message = getErrorMessage(profileError);
+      return {
+        success: false,
+        message: signOutError ? `${message} Sign-out also failed: ${signOutError.message}` : message,
+      };
+    }
+  };
+
+  const updateProfile = async (settings: ProfileSettings): Promise<AuthResult> => {
+    if (!supabase || !user) {
+      return { success: false, message: 'Sign in before updating your account settings.' };
+    }
+    if (!user.profileSettingsAvailable) {
+      return {
+        success: false,
+        message: 'Account settings are unavailable until the latest Supabase profile migration is applied.',
+      };
+    }
+
+    const name = settings.name.trim();
+    const phoneNumber = settings.phoneNumber.trim();
+    const location = settings.location.trim();
+    if (!name) return { success: false, message: 'Please enter your name.' };
+    if (phoneNumber.length > 40) return { success: false, message: 'Phone number must be 40 characters or fewer.' };
+    if (location.length > 240) return { success: false, message: 'Location must be 240 characters or fewer.' };
+
+    const profileUpdate = user.locationAvailable
+      ? supabase.rpc('update_my_profile', {
+        p_full_name: name,
+        p_phone_number: phoneNumber || null,
+        p_email_notifications: settings.emailNotifications,
+        p_location: location || null,
+      })
+      : supabase.rpc('update_my_profile', {
+        p_full_name: name,
+        p_phone_number: phoneNumber || null,
+        p_email_notifications: settings.emailNotifications,
+      });
+    const { data: rowData, error } = await profileUpdate.single();
+
+    if (error) return { success: false, message: `Could not save your account settings: ${error.message}` };
+    const data = rowData as ProfileRow | null;
+    if (!data) return { success: false, message: 'The server did not return the saved account settings.' };
+    if (data.role !== 'customer' && data.role !== 'admin') {
+      return { success: false, message: 'Your account has an invalid role. Contact the store administrator.' };
+    }
+
+    setUser({
+      id: data.id,
+      name: data.full_name,
+      email: data.email,
+      role: data.role,
+      phoneNumber: data.phone_number || '',
+      location: data.location || '',
+      emailNotifications: data.email_notifications,
+      profileSettingsAvailable: true,
+      locationAvailable: user.locationAvailable,
+    });
+    setErrorMessage(null);
     return { success: true };
   };
 
-  const logout = () => {
+  const logout = async (): Promise<AuthResult> => {
+    if (!supabase) {
+      setUser(null);
+      return { success: true };
+    }
+
+    const { error } = await supabase.auth.signOut();
+    if (error) return { success: false, message: error.message };
     setUser(null);
-    localStorage.removeItem(SESSION_KEY);
+    setErrorMessage(null);
+    return { success: true };
   };
 
-  return <AuthContext.Provider value={{ user, login, register, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider
+      value={{ user, loading, error: errorMessage, login, register, updateProfile, logout }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

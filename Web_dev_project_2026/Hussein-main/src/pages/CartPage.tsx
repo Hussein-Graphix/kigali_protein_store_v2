@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Trash2, Plus, Minus, ShoppingBag, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { DEFAULT_PAYMENT_DETAILS } from '../data/payment';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 const DELIVERY_FEE = 3000;
 const WHATSAPP_NUMBER = '250788293009';
@@ -13,11 +14,22 @@ export default function CartPage() {
   const { items, removeItem, updateQuantity, clearCart, subtotal, totalItems } = useCart();
   const { user } = useAuth();
   const { createOrder } = useOrders();
-  const navigate = useNavigate();
   const [deliveryDetails, setDeliveryDetails] = useState({ name: user?.name || '', phone: '', address: '' });
+  const [checkoutError, setCheckoutError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [emailWarning, setEmailWarning] = useState('');
+  const [savedOrderReference, setSavedOrderReference] = useState('');
+  const [savedOrderWhatsAppUrl, setSavedOrderWhatsAppUrl] = useState('');
 
   useEffect(() => {
-    if (user) setDeliveryDetails((current) => ({ ...current, name: current.name || user.name }));
+    if (user) {
+      setDeliveryDetails((current) => ({
+        ...current,
+        name: current.name || user.name,
+        phone: current.phone || user.phoneNumber,
+        address: current.address || user.location,
+      }));
+    }
   }, [user]);
 
   const total = subtotal + DELIVERY_FEE;
@@ -25,51 +37,107 @@ export default function CartPage() {
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('en-RW').format(Math.round(price)) + ' RWF';
 
-  const handleCheckout = () => {
-    if (!user) {
-      navigate('/account');
+  if (savedOrderWhatsAppUrl) {
+    return (
+      <div className="pt-28 min-h-screen bg-zinc-950">
+        <div className="max-w-xl px-4 mx-auto sm:px-6">
+          <div className="p-8 text-center card">
+            <h1 className="text-3xl text-white heading-display">Order submitted</h1>
+            <p className="mt-3 text-sm text-zinc-400">Order reference: {savedOrderReference}</p>
+            <p role="alert" className="mt-5 text-sm text-amber-300">{emailWarning}</p>
+            <p className="mt-3 text-sm text-zinc-400">
+              Your order is saved in your account and visible to the store administrator.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.assign(savedOrderWhatsAppUrl)}
+              className="justify-center w-full mt-6 btn-primary"
+            >
+              Continue to WhatsApp
+              <ArrowRight size={18} />
+            </button>
+            <Link to="/account" className="inline-block mt-4 text-sm text-orange-400 hover:text-orange-300">
+              View your order inbox
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const handleCheckout = async () => {
+    const name = deliveryDetails.name.trim();
+    const phone = deliveryDetails.phone.trim();
+    const address = deliveryDetails.address.trim();
+    if (!name || !phone || !address) {
+      setCheckoutError('Enter your name, phone number, and delivery address to continue.');
       return;
     }
-    if (!deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()) {
+    if (user && !isSupabaseConfigured) {
+      setCheckoutError('Order saving is unavailable until Supabase is configured.');
       return;
     }
 
-    const order = createOrder({
-      userId: user.id,
-      customerName: deliveryDetails.name.trim(),
-      customerPhone: deliveryDetails.phone.trim(),
-      deliveryAddress: deliveryDetails.address.trim(),
-      paymentDetails: DEFAULT_PAYMENT_DETAILS,
-      items,
-      subtotal,
-      deliveryFee: DELIVERY_FEE,
-      total,
-    });
-    const orderLines = items.map((item) => {
-      const options = [item.selection.flavor, item.selection.size].filter(Boolean).join(', ');
-      const itemTotal = formatPrice(item.product.price * item.quantity);
+    setSubmitting(true);
+    setCheckoutError('');
+    try {
+      const createWhatsAppUrl = (orderReference?: string) => {
+        const orderLines = items.map((item) => {
+          const options = [item.selection.flavor, item.selection.size].filter(Boolean).join(', ');
+          const itemTotal = formatPrice(item.product.price * item.quantity);
 
-      return `• ${item.product.name}${options ? ` (${options})` : ''}\n  Qty: ${item.quantity} × ${formatPrice(item.product.price)} = ${itemTotal}`;
-    });
+          return `• ${item.product.name}${options ? ` (${options})` : ''}\n  Qty: ${item.quantity} × ${formatPrice(item.product.price)} = ${itemTotal}`;
+        });
+        const message = [
+          'Hello Kigali Protein Store, I would like to place this order:',
+          ...(orderReference ? [`Order reference: ${orderReference}`] : []),
+          `Customer: ${name}`,
+          `Phone: ${phone}`,
+          `Delivery address: ${address}`,
+          '',
+          ...orderLines,
+          '',
+          `Total items: ${totalItems}`,
+          `Subtotal: ${formatPrice(subtotal)}`,
+          `Delivery: ${formatPrice(DELIVERY_FEE)}`,
+          `Order total: ${formatPrice(total)}`,
+          '',
+          'Please confirm availability and delivery details.',
+        ].join('\n');
+        return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+      };
 
-    const message = [
-      'Hello Kigali Protein Store, I would like to place this order:',
-      `Order reference: ${order.id}`,
-      `Customer: ${order.customerName}`,
-      `Phone: ${order.customerPhone}`,
-      `Delivery address: ${order.deliveryAddress}`,
-      '',
-      ...orderLines,
-      '',
-      `Total items: ${totalItems}`,
-      `Delivery: ${formatPrice(DELIVERY_FEE)}`,
-      `Order total: ${formatPrice(total)}`,
-      '',
-      'Please confirm availability and delivery details.',
-    ].join('\n');
+      if (!user) {
+        clearCart();
+        window.location.assign(createWhatsAppUrl());
+        return;
+      }
 
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
-    clearCart();
+      const { order, emailWarning: orderEmailWarning } = await createOrder({
+        userId: user.id,
+        customerName: name,
+        customerPhone: phone,
+        deliveryAddress: address,
+        paymentDetails: DEFAULT_PAYMENT_DETAILS,
+        items,
+        subtotal,
+        deliveryFee: DELIVERY_FEE,
+        total,
+      });
+      const whatsappUrl = createWhatsAppUrl(order.id);
+      clearCart();
+      if (orderEmailWarning) {
+        setEmailWarning(orderEmailWarning);
+        setSavedOrderReference(order.id);
+        setSavedOrderWhatsAppUrl(whatsappUrl);
+        return;
+      }
+      window.location.assign(whatsappUrl);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Unable to save this order.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (items.length === 0) {
@@ -231,6 +299,14 @@ export default function CartPage() {
 
               <div className="mb-5 space-y-3 border-t border-zinc-800 pt-5">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-white">Delivery details</h3>
+                {!user && (
+                  <div className="p-3 text-sm text-orange-200 border border-orange-500/30 rounded-sm bg-orange-500/5">
+                    <p>No account needed. Your cart and delivery details will open in WhatsApp so you can send your order.</p>
+                    <Link to="/account" className="inline-block mt-2 font-semibold text-orange-400 hover:text-orange-300">
+                      Create an account to track orders in the app
+                    </Link>
+                  </div>
+                )}
                 <label className="block text-xs text-zinc-400">Full name
                   <input required value={deliveryDetails.name} onChange={(event) => setDeliveryDetails({ ...deliveryDetails, name: event.target.value })} className="w-full px-3 py-2 mt-1 text-sm text-white bg-zinc-800 border border-zinc-700 rounded-sm" placeholder="Your full name" />
                 </label>
@@ -242,17 +318,25 @@ export default function CartPage() {
                 </label>
               </div>
 
+              {checkoutError && <p role="alert" className="mb-3 text-sm text-red-400">{checkoutError}</p>}
+              {user && !isSupabaseConfigured && (
+                <p className="mb-3 text-xs text-orange-300">
+                  Saving signed-in orders is not configured. Set up Supabase before placing this tracked order.
+                </p>
+              )}
               <button
-                onClick={handleCheckout}
+                onClick={() => void handleCheckout()}
                 className="btn-primary w-full justify-center py-4 text-base"
-                disabled={!user || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
+                disabled={(Boolean(user) && !isSupabaseConfigured) || submitting || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
               >
-                Order on WhatsApp
+                {submitting ? (user ? 'Saving order…' : 'Opening WhatsApp…') : 'Order on WhatsApp'}
                 <ArrowRight size={18} />
               </button>
 
               <div className="mt-4 text-center text-xs text-zinc-500">
-                {user ? 'Your order is saved and will open in WhatsApp.' : 'Sign in to save your order and track its approval.'} All prices are in RWF.
+                {user
+                  ? 'Your order will be saved to your account and sent to WhatsApp. All prices are in RWF.'
+                  : 'Your cart and delivery details will be sent to WhatsApp. All prices are in RWF.'}
               </div>
             </div>
           </div>

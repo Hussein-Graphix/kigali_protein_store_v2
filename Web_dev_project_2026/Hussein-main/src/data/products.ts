@@ -16,7 +16,7 @@ export interface Product {
   stockQuantity?: number;
   availableOnRequest?: boolean;
   weight: number | string;
-
+  sizeVariants?: { weight: string; price: number }[];
 }
 
 export const products: Product[] = [
@@ -104,7 +104,7 @@ export const products: Product[] = [
     weight: '1.8 kg',
     name: 'NitroTech Whey Protein',
     shortName: 'NitroTech',
-    price: 210000,
+    price: 225000,
     rating: 5,
     reviewCount: 534,
     category: 'whey',
@@ -140,25 +140,6 @@ export const products: Product[] = [
     inStock: true,
   },
   {
-    id: 'boogieman-preworkout',
-    name: 'Boogieman Preworkout',
-    shortName: 'Boogieman',
-    price: 75000,
-    weight: '30 servings',
-    rating: 4.5,
-    reviewCount: 203,
-    category: 'new',
-    image: '/images/boogieman-preworkout.jpg',
-    description: 'Boogieman Preworkout is a pre-workout supplement for use as part of a planned training routine.',
-    benefits: [
-      'Designed for use before exercise',
-      'Supports workout preparation',
-      'Fits a pre-training routine',
-    ],
-    ingredients: ['See the product label for full ingredient information.'],
-    inStock: true,
-  },
-  {
     id: 'bcaa',
     name: 'BCAA',
     shortName: 'BCAA',
@@ -181,7 +162,7 @@ export const products: Product[] = [
     id: 'platinum-creatine',
     name: 'Platinum',
     shortName: 'Platinum',
-    price: 90000,
+    price: 80000,
     weight: '400 g',
     rating: 4.5,
     reviewCount: 203,
@@ -257,23 +238,81 @@ const createPlaceholderProduct = (product: PlaceholderProductInput): Product => 
 
 const additionalProducts: Product[] = [
   createPlaceholderProduct(
-    { id: 'critical-mass-6kg', 
+    { id: 'critical-mass-6kg',
       name: 'Critical Mass 6kg'
       , shortName: 'Critical Mass',
-       price: 400000, category: 'mass-gainer', 
+       price: 400000, category: 'mass-gainer',
        image: '/images/critical mass 6kg.jpg',
         weight: '6 kg' }),
 
-  createPlaceholderProduct({ id: 'critical-oats', name: 'Critical Oats Porridge', shortName: 'Critical Oats', price: 90000, category: 'whey', image: '/images/oats porridge.webp', weight: '600 g' ,}),
-  createPlaceholderProduct({ id: 'gibbons-mass-gainer', name: 'Gibbons Mass Gainer', shortName: 'Gibbons Mass', price: 160000, category: 'mass-gainer', image: '/images/gibbons mass gainer.webp', weight: '2.3 kg' }),
-  createPlaceholderProduct({ id: 'instant-mass', name: 'Instant Mass', shortName: 'Instant Mass', price: 85000, category: 'mass-gainer', image: '/images/instant mass.webp', weight: '1 kg' }),
-  createPlaceholderProduct({ id: 'serious-mass-5-4kg', name: 'Serious Mass 5.4kg', shortName: 'Serious Mass', price: 360000, category: 'mass-gainer', image: '/images/serious mass 5.4kg.webp', weight: '5.4 kg' }),
-  createPlaceholderProduct({ id: 'total-gainer', name: 'Total Gainer', shortName: 'Total Gainer', price: 170000, category: 'mass-gainer', image: '/images/total gainer.webp', weight: '2.3 kg' }),
-  createPlaceholderProduct({ id: 'usn-super-grow-beast-4kg', name: 'USN Super Grow Beast 4kg', shortName: 'Super Grow Beast', price: 260000, category: 'mass-gainer', image: '/images/usn-super-grow-beast-4kg-assorted-954356.webp', weight: '4 kg' }),
+  createPlaceholderProduct({
+    id: 'critical-oats',
+     name: 'Critical Oats Porridge',
+      shortName: 'Critical Oats',
+      price: 90000,
+      category: 'whey',
+       image: '/images/oats porridge.webp',
+        weight: '600 g' ,}),
+  createPlaceholderProduct({
+     id: 'gibbons-mass-gainer',
+     name: 'Gibbons Mass Gainer',
+      shortName: 'Gibbons Mass',
+       price: 160000, 
+       category: 'mass-gainer', 
+       image: '/images/gibbons mass gainer.webp',
+        weight: '2.3 kg' }),
+  createPlaceholderProduct({ 
+    id: 'instant-mass',
+     name: 'Instant Mass', 
+     shortName: 'Instant Mass', 
+     price: 85000, 
+     category: 'mass-gainer', 
+     image: '/images/instant mass.webp', 
+     weight: '1 kg' }),
+  createPlaceholderProduct({ 
+    id: 'serious-mass-5-4kg', 
+    name: 'Serious Mass 5.4kg', 
+    shortName: 'Serious Mass', 
+    price: 310000, 
+    category: 'mass-gainer', 
+    image: '/images/serious mass 5.4kg.webp', 
+    weight: '5.4 kg' }),
+  createPlaceholderProduct({
+     id: 'total-gainer', 
+     name: 'Total Gainer', 
+     shortName: 'Total Gainer', 
+     price: 170000, 
+     category: 'mass-gainer', 
+     image: '/images/total gainer.webp', 
+     weight: '2.3 kg' }),
+  createPlaceholderProduct({
+     id: 'usn-super-grow-beast-4kg',
+      name: 'USN Super Grow Beast 4kg',
+       shortName: 'Super Grow Beast',
+        price: 260000, 
+        category: 'mass-gainer',
+         image: '/images/usn-super-grow-beast-4kg-assorted-954356.webp',
+          weight: '4 kg' }),
 
-  createPlaceholderProduct({ id: 'applied-nutrition-beef-xp', name: 'Applied Nutrition Beef XP', shortName: 'Beef XP', price: 230000, category: 'whey', image: '/images/beef xp.webp', weight: '1.8 kg' }),
-  createPlaceholderProduct({ id: 'gibbons-whey', name: 'Gibbons Whey', shortName: 'Gibbons Whey', price: 210000, category: 'whey', image: '/images/gibbons whey.webp', weight: '2.3 kg' }),
-  createPlaceholderProduct({ id: 'gold-standard-whey-2-3kg', name: 'Gold Standard Whey 2.3kg', shortName: 'Gold Standard', price: 250000, category: 'whey', image: '/images/gold standard 2.3 kg.jpg', weight: '2.3 kg' }),
+  {
+    ...createPlaceholderProduct({ id: 'applied-nutrition-beef-xp', name: 'Applied Nutrition Beef XP', shortName: 'Beef XP', price: 250000, category: 'whey', image: '/images/beef xp.webp', weight: '2.3 kg' }),
+    description: 'Applied Nutrition Beef XP is available in a 2.3 kg package.',
+    sizeVariants: [{ weight: '2.3 kg', price: 250000 }],
+  },
+  {
+    ...createPlaceholderProduct({ id: 'gibbons-whey', name: 'Gibbons Whey', shortName: 'Gibbons Whey', price: 230000, category: 'whey', image: '/images/gibbons whey.webp', weight: '2.3 kg' }),
+    description: 'Gibbons Whey is available in a 2.3 kg package.',
+    sizeVariants: [{ weight: '2.3 kg', price: 230000 }],
+  },
+  {
+    ...createPlaceholderProduct({ id: 'gold-standard-whey-2-3kg', name: 'Gold Standard Whey', shortName: 'Gold Standard', price: 250000, category: 'whey', image: '/images/gold standard 2.3 kg.jpg', weight: '2.3 kg' }),
+    description: 'Gold Standard Whey is available in three package sizes.',
+    sizeVariants: [
+      { weight: '900 g', price: 70000 },
+      { weight: '2.3 kg', price: 250000 },
+      { weight: '4.5 kg', price: 450000 },
+    ],
+  },
   createPlaceholderProduct({ id: 'iso100', name: 'ISO100 WHEY', shortName: 'ISO100', price: 300000, category: 'whey', image: '/images/iso100.avif', weight: '2.3 kg' }),
   createPlaceholderProduct({ id: 'syntha-6', name: 'Syntha-6 WHEY', shortName: 'Syntha-6', price: 200000, category: 'whey', image: '/images/syntha.jpg', weight: '2.0 kg' }),
   createPlaceholderProduct({ id: 'usn-whey', name: 'USN Whey', shortName: 'USN Whey', price: 195000, category: 'whey', image: '/images/usn whey.jpg', weight: 'N/A' }),

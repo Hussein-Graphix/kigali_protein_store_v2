@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, CheckCircle, Package } from 'lucide-react';
+import { ArrowLeft, ShoppingCart, CheckCircle, Package, Plus, Minus } from 'lucide-react';
 import { useProducts } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import StarRating from '../components/StarRating';
 import ProductCard from '../components/ProductCard';
 
 const flavorOptions = ['Chocolate', 'Vanilla', 'Strawberry', 'Cookies & Cream'];
-const packageSizeOptions = ['900 g', '1 kg', '2 kg', '2.3 kg', '5.4 kg', '6 kg'];
 
 const normalizeSize = (size: number | string) =>
   String(size).toLowerCase().replace(/\s/g, '').replace('gr', 'g');
@@ -19,18 +18,21 @@ export default function ProductDetailPage() {
   const { products } = useProducts();
   const product = id ? products.find((item) => item.id === id) : undefined;
   const [selectedFlavor, setSelectedFlavor] = useState(flavorOptions[0]);
-  const [selectedSize, setSelectedSize] = useState(packageSizeOptions[0]);
+  const [selectedSize, setSelectedSize] = useState('');
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     if (!product) return;
 
-    const matchingSize = packageSizeOptions.find(
-      (size) => normalizeSize(size) === normalizeSize(product.weight)
-    );
+    const variants = product.sizeVariants || [];
+    const matchingVariant = variants.find(
+      (variant) => normalizeSize(variant.weight) === normalizeSize(product.weight)
+    ) || variants[0];
 
     setSelectedFlavor(flavorOptions[0]);
-    setSelectedSize(matchingSize || packageSizeOptions[0]);
-  }, [product?.id]);
+    setSelectedSize(matchingVariant?.weight || '');
+    setQuantity(1);
+  }, [product]);
 
   if (!product) {
     return (
@@ -54,6 +56,15 @@ export default function ProductDetailPage() {
     product.category === 'mass-gainer' ||
     product.category === 'whey' ||
     /whey|protein|iso100|syntha|beef xp/i.test(product.name);
+
+  const sizeVariants = product.sizeVariants || [];
+  const selectedWeight = selectedSize || String(product.weight);
+  const selectedVariant = sizeVariants.find(
+    (variant) => normalizeSize(variant.weight) === normalizeSize(selectedWeight)
+  );
+  const unitPrice = selectedVariant?.price ?? product.price;
+  const totalPrice = unitPrice * quantity;
+  const maxQuantity = product.availableOnRequest ? undefined : product.stockQuantity;
 
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('en-RW').format(price) + ' RWF';
@@ -101,16 +112,19 @@ export default function ProductDetailPage() {
             </div>
 
             <div className="flex items-center gap-4 mb-6">
-              <span className="text-4xl font-black text-orange-500">{formatPrice(product.price)}</span>
+              <span className="text-4xl font-black text-orange-500">{formatPrice(totalPrice)}</span>
+              {quantity > 1 && <span className="text-sm text-zinc-400">{formatPrice(unitPrice)} each</span>}
               {product.originalPrice && (
-                <span className="text-zinc-500 line-through text-xl">{formatPrice(product.originalPrice)}</span>
+                <span className="text-zinc-500 line-through text-xl">
+                  {formatPrice(product.originalPrice * quantity)}
+                </span>
               )}
             </div>
 
-            {product.weight && product.weight !== 0 && product.weight !== '0' && product.weight !== 'N/A' && (
+            {sizeVariants.length <= 1 && product.weight && product.weight !== 0 && product.weight !== '0' && product.weight !== 'N/A' && (
               <p className="text-zinc-300 mb-6 flex items-center gap-2 text-sm">
-                <span className="text-zinc-500">Weight:</span>
-                <span className="font-semibold text-white">{product.weight} </span>
+                <span className="text-zinc-500">Package size:</span>
+                <span className="font-semibold text-white">{sizeVariants[0]?.weight || product.weight}</span>
               </p>
             )}
 
@@ -127,6 +141,7 @@ export default function ProductDetailPage() {
                         key={flavor}
                         type="button"
                         onClick={() => setSelectedFlavor(flavor)}
+                        aria-pressed={selectedFlavor === flavor}
                         className={`px-3 py-2 border text-xs font-semibold transition-colors ${
                           selectedFlavor === flavor
                             ? 'bg-orange-500 border-orange-500 text-white'
@@ -139,37 +154,72 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between gap-4 mb-3">
-                    <span className="text-sm font-bold text-white uppercase tracking-wider">Select Size</span>
-                    <span className="text-xs text-orange-500 font-semibold">{selectedSize}</span>
+                {sizeVariants.length > 1 && (
+                  <div>
+                    <div className="flex items-center justify-between gap-4 mb-3">
+                      <span className="text-sm font-bold text-white uppercase tracking-wider">Select Size</span>
+                      <span className="text-xs text-orange-500 font-semibold">{selectedWeight}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {sizeVariants.map((variant) => (
+                        <button
+                          key={variant.weight}
+                          type="button"
+                          onClick={() => setSelectedSize(variant.weight)}
+                          aria-pressed={normalizeSize(selectedWeight) === normalizeSize(variant.weight)}
+                          className={`px-3 py-2 border text-xs font-semibold transition-colors ${
+                            normalizeSize(selectedWeight) === normalizeSize(variant.weight)
+                              ? 'bg-orange-500 border-orange-500 text-white'
+                              : 'border-zinc-700 text-zinc-300 hover:border-orange-500 hover:text-white'
+                          }`}
+                        >
+                          {variant.weight}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {packageSizeOptions.map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        onClick={() => setSelectedSize(size)}
-                        className={`px-3 py-2 border text-xs font-semibold transition-colors ${
-                          selectedSize === size
-                            ? 'bg-orange-500 border-orange-500 text-white'
-                            : 'border-zinc-700 text-zinc-300 hover:border-orange-500 hover:text-white'
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
             <p className="text-zinc-300 leading-relaxed mb-8">{product.description}</p>
 
+            <div className="flex items-center justify-between sm:justify-start gap-5 mb-6">
+              <span className="text-sm font-bold text-white uppercase tracking-wider">Quantity</span>
+              <div className="flex items-center border border-zinc-700 rounded-sm">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                  disabled={quantity <= 1}
+                  className="px-3 py-2 text-zinc-400 hover:text-white hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  aria-label="Decrease quantity"
+                >
+                  <Minus size={14} />
+                </button>
+                <span className="px-4 py-2 text-white text-sm font-bold min-w-[44px] text-center" aria-live="polite">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity((current) => Math.min(maxQuantity ?? current + 1, current + 1))}
+                  disabled={maxQuantity !== undefined && quantity >= maxQuantity}
+                  className="px-3 py-2 text-zinc-400 hover:text-white hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  aria-label="Increase quantity"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+              <span className="text-sm text-zinc-400">Total: {formatPrice(totalPrice)}</span>
+            </div>
+
             {product.inStock && (
               <div className="flex flex-wrap gap-4 mb-10">
                 <button
-                  onClick={() => addItem(product, supportsProductOptions ? { flavor: selectedFlavor, size: selectedSize } : {})}
+                  onClick={() => addItem(
+                    { ...product, price: unitPrice, weight: selectedWeight || product.weight },
+                    supportsProductOptions ? { flavor: selectedFlavor, size: selectedWeight || undefined } : {},
+                    quantity
+                  )}
                   className="btn-primary flex-1 sm:flex-none py-4 px-8 text-base justify-center"
                 >
                   <ShoppingCart size={18} />

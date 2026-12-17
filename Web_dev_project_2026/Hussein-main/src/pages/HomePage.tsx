@@ -37,11 +37,12 @@ export default function HomePage() {
 
   return (
     <div>
+      <section className="min-h-screen overflow-hidden relative flex items-center">
       {showSpecialOrderNotice && (
         <div
           role="dialog"
           aria-label="Special order notice"
-          className="fixed z-50 top-24 right-4 left-4 max-w-md ml-auto bg-zinc-900 border border-orange-500/60 shadow-2xl p-5 sm:right-6 sm:left-auto"
+          className="absolute z-20 top-24 right-4 left-4 max-w-md ml-auto bg-zinc-900 border border-orange-500/60 shadow-2xl p-5 sm:right-6 sm:left-auto"
         >
           <button
             type="button"
@@ -64,7 +65,6 @@ export default function HomePage() {
           </Link>
         </div>
       )}
-      <section className="min-h-screen overflow-hidden relative flex items-center">
         <div
           className="bg-cover bg-center bg-no-repeat absolute inset-0"
           style={{
@@ -150,14 +150,11 @@ export default function HomePage() {
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {galleryImages.map((src, i) => (
-              <div
-                key={i}
-                className={`relative overflow-hidden rounded-sm ${i === 0 || i === 5 ? 'aspect-[4/3]' : 'aspect-square'}`}
-              >
+              <div key={src} className="relative aspect-square overflow-hidden rounded-sm">
                 <img
                   src={src}
                   alt={`Gallery ${i + 1}`}
-                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                  className="block w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                 />
                 <div className="bg-black/20 absolute inset-0 hover:bg-black/0 transition-colors duration-300" />
               </div>

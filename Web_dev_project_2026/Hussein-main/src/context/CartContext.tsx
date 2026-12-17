@@ -18,14 +18,14 @@ interface CartState {
 }
 
 type CartAction =
-  | { type: 'ADD_ITEM'; product: Product; selection: ProductSelection }
+  | { type: 'ADD_ITEM'; product: Product; selection: ProductSelection; quantity: number }
   | { type: 'REMOVE_ITEM'; itemId: string }
   | { type: 'UPDATE_QUANTITY'; itemId: string; quantity: number }
   | { type: 'CLEAR_CART' };
 
 interface CartContextValue {
   items: CartItem[];
-  addItem: (product: Product, selection?: ProductSelection) => void;
+  addItem: (product: Product, selection?: ProductSelection, quantity?: number) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -43,15 +43,21 @@ function cartReducer(state: CartState, action: CartAction): CartState {
     case 'ADD_ITEM': {
       const itemId = getCartItemId(action.product, action.selection);
       const existing = state.items.find((i) => i.id === itemId);
+      const stockLimit = action.product.availableOnRequest ? undefined : action.product.stockQuantity;
+      const requestedQuantity = Math.max(1, Math.floor(action.quantity));
+      const allowedQuantity = stockLimit === undefined
+        ? requestedQuantity
+        : Math.min(requestedQuantity, stockLimit - (existing?.quantity || 0));
+      if (allowedQuantity <= 0) return state;
       if (existing) {
         return {
           items: state.items.map((i) =>
-            i.id === itemId ? { ...i, quantity: i.quantity + 1 } : i
+            i.id === itemId ? { ...i, quantity: i.quantity + allowedQuantity } : i
           ),
         };
       }
       return {
-        items: [...state.items, { id: itemId, product: action.product, quantity: 1, selection: action.selection }],
+        items: [...state.items, { id: itemId, product: action.product, quantity: allowedQuantity, selection: action.selection }],
       };
     }
     case 'REMOVE_ITEM':
@@ -61,9 +67,12 @@ function cartReducer(state: CartState, action: CartAction): CartState {
         return { items: state.items.filter((i) => i.id !== action.itemId) };
       }
       return {
-        items: state.items.map((i) =>
-          i.id === action.itemId ? { ...i, quantity: action.quantity } : i
-        ),
+        items: state.items.map((i) => {
+          if (i.id !== action.itemId) return i;
+          const stockLimit = i.product.availableOnRequest ? undefined : i.product.stockQuantity;
+          const quantity = stockLimit === undefined ? action.quantity : Math.min(action.quantity, stockLimit);
+          return { ...i, quantity };
+        }),
       };
     case 'CLEAR_CART':
       return { items: [] };
@@ -75,8 +84,8 @@ function cartReducer(state: CartState, action: CartAction): CartState {
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, { items: [] });
 
-  const addItem = (product: Product, selection: ProductSelection = {}) =>
-    dispatch({ type: 'ADD_ITEM', product, selection });
+  const addItem = (product: Product, selection: ProductSelection = {}, quantity = 1) =>
+    dispatch({ type: 'ADD_ITEM', product, selection, quantity });
   const removeItem = (itemId: string) => dispatch({ type: 'REMOVE_ITEM', itemId });
   const updateQuantity = (itemId: string, quantity: number) =>
     dispatch({ type: 'UPDATE_QUANTITY', itemId, quantity });

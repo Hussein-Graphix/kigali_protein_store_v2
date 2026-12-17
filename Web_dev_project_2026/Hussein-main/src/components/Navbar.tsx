@@ -3,12 +3,15 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ShoppingCart, Menu, X, Zap, User } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useOrders } from '../context/OrderContext';
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { totalItems } = useCart();
   const { user } = useAuth();
+  const { notifications } = useOrders();
+  const unreadNotifications = notifications.filter((notification) => !notification.isRead).length;
   const location = useLocation();
 
   useEffect(() => {
@@ -68,10 +71,15 @@ export default function Navbar() {
           <div className="gap-4 flex items-center">
             <Link
               to={user?.role === 'admin' ? '/admin' : '/account'}
-              aria-label={user?.role === 'admin' ? 'Open admin panel' : 'Open my account'}
-              className="p-2 text-zinc-300 hover:text-orange-500 transition-colors"
+              aria-label={`${user?.role === 'admin' ? 'Open admin panel' : 'Open my account'}${unreadNotifications ? `, ${unreadNotifications} unread inbox messages` : ''}`}
+              className="p-2 text-zinc-300 hover:text-orange-500 transition-colors relative"
             >
               <User size={21} />
+              {unreadNotifications > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
+              )}
             </Link>
             <Link
               to="/cart"

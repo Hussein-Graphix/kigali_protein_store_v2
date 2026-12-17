@@ -14,6 +14,25 @@ export default function ProductCard({ product }: ProductCardProps) {
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('en-RW').format(price) + ' RWF';
 
+  const addProductToCart = () => {
+    const variants = product.sizeVariants || [];
+    const normalizeSize = (size: string | number) =>
+      String(size).toLowerCase().replace(/\s/g, '').replace('gr', 'g');
+    const selectedVariant = variants.find(
+      (variant) => normalizeSize(variant.weight) === normalizeSize(product.weight)
+    ) || variants[0];
+
+    if (!selectedVariant) {
+      addItem(product);
+      return;
+    }
+
+    addItem(
+      { ...product, price: selectedVariant.price, weight: selectedVariant.weight },
+      { size: selectedVariant.weight }
+    );
+  };
+
   return (
     <div className="card group overflow-hidden hover:border-orange-500/30 transition-all duration-300">
       <div className="relative overflow-hidden aspect-square bg-zinc-800">
@@ -48,7 +67,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           </Link>
           {product.inStock && (
             <button
-              onClick={() => addItem(product)}
+              onClick={addProductToCart}
               className="w-10 h-10 bg-orange-500 text-white rounded-sm flex items-center justify-center hover:bg-orange-400 transition-colors"
               title="Add to cart"
             >
@@ -92,7 +111,7 @@ export default function ProductCard({ product }: ProductCardProps) {
 
           {product.inStock && (
             <button
-              onClick={() => addItem(product)}
+              onClick={addProductToCart}
               className="text-xs bg-zinc-800 hover:bg-orange-500 text-zinc-300 hover:text-white px-3 py-1.5 rounded-sm uppercase tracking-wider font-semibold transition-all duration-200"
             >
               Add
