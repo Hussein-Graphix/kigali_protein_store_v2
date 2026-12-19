@@ -15,12 +15,11 @@ export default function ProductCard({ product }: ProductCardProps) {
     new Intl.NumberFormat('en-RW').format(price) + ' RWF';
 
   const addProductToCart = () => {
-    const variants = product.sizeVariants || [];
     const normalizeSize = (size: string | number) =>
       String(size).toLowerCase().replace(/\s/g, '').replace('gr', 'g');
-    const selectedVariant = variants.find(
+    const selectedVariant = product.sizeVariants?.find(
       (variant) => normalizeSize(variant.weight) === normalizeSize(product.weight)
-    ) || variants[0];
+    ) || product.sizeVariants?.[0];
 
     if (!selectedVariant) {
       addItem(product);

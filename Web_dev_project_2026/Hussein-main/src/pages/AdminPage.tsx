@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Archive, CheckCircle, Pencil, RotateCcw, Save, X } from 'lucide-react';
+import { CheckCircle, Trash2 } from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
-import OrderMessages from '../components/OrderMessages';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
-import type { Order } from '../context/OrderContext';
 import { useProducts } from '../context/ProductContext';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -31,26 +29,11 @@ interface PlatformProfile {
 
 export default function AdminPage() {
   const { user } = useAuth();
-  const {
-    orders,
-    loading: ordersLoading,
-    error: ordersError,
-    messagesError,
-    approveOrder,
-    updateOrderDetails,
-    archiveOrder,
-    restoreArchivedOrder,
-  } = useOrders();
+  const { orders, loading: ordersLoading, error: ordersError, approveOrder, deleteApprovedOrder } = useOrders();
   const { products, loading: productsLoading, error: productsError, updateProduct } = useProducts();
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
   const [actionWarning, setActionWarning] = useState('');
-  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const [orderDraft, setOrderDraft] = useState({
-    customerName: '',
-    customerPhone: '',
-    deliveryAddress: '',
-  });
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [platformUsers, setPlatformUsers] = useState<PlatformProfile[]>([]);
   const [platformUsersLoading, setPlatformUsersLoading] = useState(true);
@@ -121,52 +104,16 @@ export default function AdminPage() {
     }
   };
 
-  const beginOrderEdit = (order: Order) => {
-    setEditingOrderId(order.id);
-    setOrderDraft({
-      customerName: order.customerName,
-      customerPhone: order.customerPhone,
-      deliveryAddress: order.deliveryAddress,
-    });
-    setActionError('');
-    setActionNotice('');
-  };
-
-  const handleUpdateOrder = async (orderId: string) => {
+  const handleDelete = async (orderId: string) => {
+    if (!window.confirm('Permanently delete this approved order and its items?')) return;
     setActionError('');
     setActionNotice('');
     setActionWarning('');
     try {
-      await updateOrderDetails(orderId, orderDraft);
-      setEditingOrderId(null);
-      setActionNotice('Order customer and delivery details updated.');
+      await deleteApprovedOrder(orderId);
+      setActionNotice('Approved order deleted.');
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Unable to update order details.');
-    }
-  };
-
-  const handleArchive = async (orderId: string) => {
-    if (!window.confirm('Archive this order? The saved copy will remain available in Archived Orders.')) return;
-    setActionError('');
-    setActionNotice('');
-    setActionWarning('');
-    try {
-      await archiveOrder(orderId);
-      setActionNotice('Order archived. Its saved copy remains available in Archived Orders.');
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Unable to archive order.');
-    }
-  };
-
-  const handleRestore = async (orderId: string) => {
-    setActionError('');
-    setActionNotice('');
-    setActionWarning('');
-    try {
-      await restoreArchivedOrder(orderId);
-      setActionNotice('Order restored to the active order list.');
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Unable to restore order.');
+      setActionError(error instanceof Error ? error.message : 'Unable to delete order.');
     }
   };
 
@@ -254,9 +201,6 @@ export default function AdminPage() {
     }
   };
 
-  const activeOrders = orders.filter((order) => !order.archivedAt);
-  const archivedOrders = orders.filter((order) => order.archivedAt);
-
   return (
     <div className="min-h-screen bg-zinc-950 pt-28 pb-16">
       <div className="max-w-7xl px-4 mx-auto sm:px-6 lg:px-8">
@@ -281,11 +225,6 @@ export default function AdminPage() {
         {actionError && <p role="alert" className="mb-4 text-sm text-red-400">{actionError}</p>}
         {actionNotice && <p role="status" className="mb-4 text-sm text-green-400">{actionNotice}</p>}
         {actionWarning && <p role="status" className="mb-4 text-sm text-amber-300">{actionWarning}</p>}
-        {messagesError && (
-          <p role="status" className="mb-4 text-sm text-amber-300">
-            {messagesError}
-          </p>
-        )}
         {(ordersError || productsError || platformUsersError) && (
           <div role="alert" className="card border-red-500/50 p-4 mb-8 text-sm text-red-300">
             {[ordersError, productsError, platformUsersError].filter(Boolean).join(' ')}
@@ -360,92 +299,32 @@ export default function AdminPage() {
 
         <section className="mb-12">
           <h2 className="text-xl font-bold text-white mb-4">Orders</h2>
-          <p className="mb-4 text-sm text-zinc-400">
-            Edit customer or delivery details, confirm orders, or archive them. Archived orders remain saved below.
-          </p>
           {ordersLoading ? (
             <div className="card p-8 text-center text-zinc-400">Loading shared orders…</div>
-          ) : activeOrders.length === 0 ? (
-            <div className="card p-8 text-center text-zinc-400">
-              {archivedOrders.length > 0
-                ? 'No active orders. Archived copies remain available below.'
-                : 'No orders have been submitted.'}
-            </div>
+          ) : orders.length === 0 ? (
+            <div className="card p-8 text-center text-zinc-400">No orders have been submitted.</div>
           ) : (
             <div className="space-y-4">
-              {activeOrders.map((order) => (
+              {orders.map((order) => (
                 <article key={order.id} className="card p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="text-orange-500 text-xs font-bold">{order.id}</p>
-                      {editingOrderId === order.id ? (
-                        <div className="grid gap-3 mt-3 sm:grid-cols-2">
-                          <label className="text-xs text-zinc-400">
-                            Customer name
-                            <input
-                              value={orderDraft.customerName}
-                              maxLength={120}
-                              onChange={(event) => setOrderDraft({ ...orderDraft, customerName: event.target.value })}
-                              className="w-full px-3 py-2 mt-1 text-sm text-white bg-zinc-800 border border-zinc-700 rounded-sm"
-                            />
-                          </label>
-                          <label className="text-xs text-zinc-400">
-                            Phone number
-                            <input
-                              type="tel"
-                              value={orderDraft.customerPhone}
-                              maxLength={40}
-                              onChange={(event) => setOrderDraft({ ...orderDraft, customerPhone: event.target.value })}
-                              className="w-full px-3 py-2 mt-1 text-sm text-white bg-zinc-800 border border-zinc-700 rounded-sm"
-                            />
-                          </label>
-                          <label className="text-xs text-zinc-400 sm:col-span-2">
-                            Delivery address
-                            <textarea
-                              value={orderDraft.deliveryAddress}
-                              maxLength={240}
-                              rows={2}
-                              onChange={(event) => setOrderDraft({ ...orderDraft, deliveryAddress: event.target.value })}
-                              className="w-full px-3 py-2 mt-1 text-sm text-white bg-zinc-800 border border-zinc-700 rounded-sm"
-                            />
-                          </label>
-                          <div className="flex gap-2 sm:col-span-2">
-                            <button onClick={() => void handleUpdateOrder(order.id)} className="btn-primary py-2 px-4">
-                              <Save size={16} /> Save changes
-                            </button>
-                            <button onClick={() => setEditingOrderId(null)} className="btn-outline py-2 px-4">
-                              <X size={16} /> Cancel
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <p className="text-white font-semibold mt-1">{order.customerName}</p>
-                          <p className="text-zinc-400 text-sm">{order.customerPhone}</p>
-                          <p className="text-zinc-400 text-sm">{order.deliveryAddress}</p>
-                        </>
-                      )}
+                      <p className="text-white font-semibold mt-1">{order.customerName}</p>
+                      <p className="text-zinc-400 text-sm">{order.customerPhone}</p>
+                      <p className="text-zinc-400 text-sm">{order.deliveryAddress}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {editingOrderId !== order.id && (
-                        <button
-                          onClick={() => beginOrderEdit(order)}
-                          className="btn-outline py-2 px-4"
-                        >
-                          <Pencil size={16} /> Edit
-                        </button>
-                      )}
                       {order.status === 'Pending approval' ? (
                         <button onClick={() => void handleApprove(order.id)} className="btn-primary py-2 px-4">
                           <CheckCircle size={16} /> Confirm order
                         </button>
-                      ) : null}
-                      {editingOrderId !== order.id && (
+                      ) : (
                         <button
-                          onClick={() => void handleArchive(order.id)}
+                          onClick={() => void handleDelete(order.id)}
                           className="border border-red-500/40 text-red-400 hover:text-white hover:bg-red-500 px-4 py-2 rounded-sm text-sm"
                         >
-                          <span className="inline-flex items-center gap-2"><Archive size={16} /> Archive</span>
+                          <span className="inline-flex items-center gap-2"><Trash2 size={16} /> Delete</span>
                         </button>
                       )}
                     </div>
@@ -454,37 +333,6 @@ export default function AdminPage() {
                     <p className="text-zinc-300">{order.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
                     <p className="text-orange-500 font-bold mt-1">{formatPrice(order.total)}</p>
                   </div>
-                  <OrderMessages orderId={order.id} />
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="mb-12">
-          <h2 className="text-xl font-bold text-white mb-4">Archived orders</h2>
-          {archivedOrders.length === 0 ? (
-            <div className="card p-5 text-sm text-zinc-500">Archived order copies will appear here.</div>
-          ) : (
-            <div className="space-y-3">
-              {archivedOrders.map((order) => (
-                <article key={order.id} className="card p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <p className="text-orange-500 text-xs font-bold">{order.id}</p>
-                      <p className="mt-1 font-semibold text-white">{order.customerName}</p>
-                      <p className="text-sm text-zinc-400">{order.customerPhone} · {order.deliveryAddress}</p>
-                      <p className="mt-2 text-sm text-zinc-300">
-                        {order.items.map((item) => `${item.product.name} × ${item.quantity}`).join(', ')}
-                      </p>
-                      <p className="mt-1 text-sm font-bold text-orange-400">{formatPrice(order.total)}</p>
-                      <p className="mt-1 text-xs text-zinc-500">Archived {new Date(order.archivedAt!).toLocaleString('en-RW')}</p>
-                    </div>
-                    <button onClick={() => void handleRestore(order.id)} className="btn-outline py-2 px-4">
-                      <RotateCcw size={16} /> Restore order
-                    </button>
-                  </div>
-                  <OrderMessages orderId={order.id} />
                 </article>
               ))}
             </div>

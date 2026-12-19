@@ -11,6 +11,7 @@ Supabase provides shared authentication, product and stock updates, product imag
    - `migrations/20261217040000_admin_order_archive.sql`
    - `migrations/20261217050000_order_messaging.sql`
    - `migrations/20261217060000_server_order_pricing.sql`
+   - `migrations/20261219000000_admin_order_cleanup.sql`
 3. In Supabase **Project Settings → API**, copy the project URL and the public anon/publishable key to a local `.env` file:
 
    ```env
@@ -28,15 +29,7 @@ Supabase provides shared authentication, product and stock updates, product imag
    where lower(email) = lower('your-admin@example.com');
    ```
 
-   Replace the example email with the email for the designated admin account. Confirm the statement updated exactly one profile, then verify the admin role:
-
-   ```sql
-   select email, role
-   from public.profiles
-   where role = 'admin';
-   ```
-
-   At least one profile must have the `admin` role for the database to route signed-in customer orders to the admin inbox. If checkout reports that no administrator is configured, this role assignment is missing. Customer registrations are assigned the `customer` role by the database trigger and cannot promote themselves.
+   Confirm the statement updated exactly one profile. Customer registrations are assigned the `customer` role by the database trigger and cannot promote themselves.
 
 7. To enable email alerts, deploy the Edge Function and set its server-only email provider secrets. This setup uses [Resend](https://resend.com/) with a verified sender:
 
@@ -47,10 +40,8 @@ Supabase provides shared authentication, product and stock updates, product imag
 
    Run these commands from the linked Supabase project. Do not commit the Resend key or put it in `VITE_*` variables. The Supabase Edge Function runtime supplies the project credentials it needs; the service-role key must never be exposed to the browser.
 
-Signed-in customers' orders are saved to their account and appear in each admin's app inbox; new orders also send an email to admin profiles. Guests can check out without an account by sending their cart and delivery details directly to the store's WhatsApp. Guest orders are not saved to the app inbox. Admins can update an order's customer and delivery details, confirm it, or archive it. Archiving preserves the order and its items in the database, keeps the customer copy available in their account, and displays the saved copy under **Archived orders** for admins. Customers and admins can send and receive private, order-linked messages inside the app. When an admin confirms a saved order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**.
+Orders must be placed while signed in so the customer's account can receive approval notifications. New orders appear in each admin's app inbox and send an email to admin profiles. When an admin confirms an order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**. Customers can update their name and phone number there, and saved phone numbers prefill checkout.
 
-Customers can update their name, phone number, and location in **Account settings**; saved phone numbers and locations prefill checkout. The third migration enables name, phone, and email preference updates, while the fourth adds location editing.
-
-Admins can review platform users, their order history, and contact details in the admin panel; they can also update shared stock and product details and upload/replace product images. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update their own contact preferences and lets admins read the user directory. The fifth migration adds order archiving and disables permanent deletion through the app database role. The sixth migration adds order messaging with row-level access limited to admins and the customer who owns each order. The seventh migration seeds the authoritative product prices and variants used by the order RPC, validates stock and the fixed delivery fee server-side, and ignores client-supplied product totals.
+Admins can review platform users, their order history, and contact details in the admin panel; they can also update shared stock and product details and upload/replace product images. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update only their own contact preferences and lets admins read the user directory.
 
 Never use a Supabase service-role/secret key in this frontend. Row-level security policies restrict profile, order, notification, product, and storage access.

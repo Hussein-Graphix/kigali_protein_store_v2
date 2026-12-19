@@ -8,10 +8,8 @@ export interface User {
   email: string;
   role: 'customer' | 'admin';
   phoneNumber: string;
-  location: string;
   emailNotifications: boolean;
   profileSettingsAvailable: boolean;
-  locationAvailable: boolean;
 }
 
 interface AuthResult {
@@ -22,7 +20,6 @@ interface AuthResult {
 export interface ProfileSettings {
   name: string;
   phoneNumber: string;
-  location: string;
   emailNotifications: boolean;
 }
 
@@ -32,16 +29,13 @@ interface ProfileRow {
   email: string;
   role: 'customer' | 'admin';
   phone_number: string | null;
-  location?: string | null;
   email_notifications: boolean;
 }
 
 const isMissingProfileSettingsSchema = (error: { code?: string; message: string }) => {
   const message = error.message.toLowerCase();
   const missingSettingsColumn =
-    message.includes('phone_number')
-    || message.includes('email_notifications')
-    || message.includes('location');
+    message.includes('phone_number') || message.includes('email_notifications');
   return missingSettingsColumn && (
     error.code === '42703'
     || error.code === 'PGRST204'
@@ -85,33 +79,14 @@ const getProfile = async (authUser: SupabaseUser): Promise<User> => {
     throw new Error(`Could not load your account settings: ${settingsError.message}`);
   }
 
-  let location: string | null = null;
-  let locationAvailable = false;
-  if (!settingsError) {
-    const { data: locationData, error: locationError } = await supabase
-      .from('profiles')
-      .select('location')
-      .eq('id', authUser.id)
-      .single();
-    if (locationError && !isMissingProfileSettingsSchema(locationError)) {
-      throw new Error(`Could not load your account location: ${locationError.message}`);
-    }
-    if (!locationError) {
-      location = locationData.location;
-      locationAvailable = true;
-    }
-  }
-
   return {
     id: data.id,
     name: data.full_name,
     email: data.email,
     role: data.role,
     phoneNumber: settings?.phone_number || '',
-    location: location || '',
     emailNotifications: settings?.email_notifications || false,
     profileSettingsAvailable: !settingsError,
-    locationAvailable,
   };
 };
 
@@ -261,24 +236,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const name = settings.name.trim();
     const phoneNumber = settings.phoneNumber.trim();
-    const location = settings.location.trim();
     if (!name) return { success: false, message: 'Please enter your name.' };
     if (phoneNumber.length > 40) return { success: false, message: 'Phone number must be 40 characters or fewer.' };
-    if (location.length > 240) return { success: false, message: 'Location must be 240 characters or fewer.' };
 
-    const profileUpdate = user.locationAvailable
-      ? supabase.rpc('update_my_profile', {
+    const { data: rowData, error } = await supabase
+      .rpc('update_my_profile', {
         p_full_name: name,
         p_phone_number: phoneNumber || null,
         p_email_notifications: settings.emailNotifications,
-        p_location: location || null,
       })
-      : supabase.rpc('update_my_profile', {
-        p_full_name: name,
-        p_phone_number: phoneNumber || null,
-        p_email_notifications: settings.emailNotifications,
-      });
-    const { data: rowData, error } = await profileUpdate.single();
+      .single();
 
     if (error) return { success: false, message: `Could not save your account settings: ${error.message}` };
     const data = rowData as ProfileRow | null;
@@ -293,10 +260,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: data.email,
       role: data.role,
       phoneNumber: data.phone_number || '',
-      location: data.location || '',
       emailNotifications: data.email_notifications,
       profileSettingsAvailable: true,
-      locationAvailable: user.locationAvailable,
     });
     setErrorMessage(null);
     return { success: true };

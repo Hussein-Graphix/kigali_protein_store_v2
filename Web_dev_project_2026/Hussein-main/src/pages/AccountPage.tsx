@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Bell, LogIn, PackageCheck, Save, UserPlus } from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
-import OrderMessages from '../components/OrderMessages';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -11,17 +10,12 @@ const formatPrice = (price: number) => `${new Intl.NumberFormat('en-RW').format(
 
 export default function AccountPage() {
   const { user, loading: authLoading, error: authError, login, register, updateProfile, logout } = useAuth();
-  const { orders, loading: ordersLoading, error: ordersError, messagesError } = useOrders();
+  const { orders, loading: ordersLoading, error: ordersError } = useOrders();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [settings, setSettings] = useState({
-    name: '',
-    phoneNumber: '',
-    location: '',
-    emailNotifications: false,
-  });
+  const [settings, setSettings] = useState({ name: '', phoneNumber: '', emailNotifications: false });
   const [settingsSubmitting, setSettingsSubmitting] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [settingsNotice, setSettingsNotice] = useState('');
@@ -32,7 +26,6 @@ export default function AccountPage() {
     setSettings({
       name: user.name,
       phoneNumber: user.phoneNumber,
-      location: user.location,
       emailNotifications: user.emailNotifications,
     });
   }, [user]);
@@ -109,18 +102,13 @@ export default function AccountPage() {
           </div>
           {error && <p role="alert" className="mb-5 text-sm text-red-400">{error}</p>}
           {ordersError && <p role="alert" className="mb-5 text-sm text-red-400">{ordersError}</p>}
-          {messagesError && (
-            <p role="status" className="mb-5 text-sm text-amber-300">
-              {messagesError}
-            </p>
-          )}
 
           <section className="p-6 mb-10 card">
             <h2 className="text-xl font-bold text-white">Account settings</h2>
             <p className="mt-1 mb-5 text-sm text-zinc-400">{user.email}</p>
             {!user.profileSettingsAvailable ? (
               <p role="alert" className="text-sm text-amber-300">
-                Sign-in is available, but profile settings need the Supabase profile settings migration:
+                Sign-in is available, but phone and email settings need the latest Supabase migration:
                 <code className="block mt-2">20261217020000_profile_settings_and_admin_directory.sql</code>
                 Apply it in the Supabase SQL Editor. See <code>supabase/README.md</code>.
               </p>
@@ -147,25 +135,6 @@ export default function AccountPage() {
                     className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm"
                   />
                 </label>
-                <label className="block text-sm text-zinc-300">
-                  Location / delivery address
-                  <textarea
-                    maxLength={240}
-                    rows={2}
-                    value={settings.location}
-                    disabled={!user.locationAvailable}
-                    onChange={(event) => setSettings({ ...settings, location: event.target.value })}
-                    placeholder={user.locationAvailable ? 'Add your area or delivery address' : 'Apply the profile location migration to enable this field'}
-                    className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </label>
-                {!user.locationAvailable && (
-                  <p role="status" className="text-sm text-amber-300">
-                    Name, phone, and email preferences can still be updated. Saving a location requires migration
-                    <code className="mx-1">20261217030000_profile_location.sql</code>
-                    in the Supabase SQL Editor.
-                  </p>
-                )}
                 <label className="flex items-start gap-3 text-sm text-zinc-300">
                   <input
                     type="checkbox"
@@ -211,9 +180,6 @@ export default function AccountPage() {
                     <div>
                       <p className="text-xs font-bold tracking-wider text-orange-500 uppercase">Order {order.id}</p>
                       <p className="mt-1 text-sm text-zinc-400">{new Date(order.createdAt).toLocaleString('en-RW')}</p>
-                      {order.archivedAt && (
-                        <p className="mt-1 text-xs text-zinc-500">Archived by the store; this copy is retained.</p>
-                      )}
                     </div>
                     <span className={`px-3 py-1 text-xs font-bold uppercase ${order.status === 'Approved' ? 'bg-green-500/15 text-green-400' : 'bg-orange-500/15 text-orange-400'}`}>
                       {order.status}
@@ -230,7 +196,6 @@ export default function AccountPage() {
                   <div className="flex justify-between pt-4 mt-4 font-bold text-white border-t border-zinc-800">
                     <span>Total (delivery included)</span><span className="text-orange-500">{formatPrice(order.total)}</span>
                   </div>
-                  <OrderMessages orderId={order.id} />
                 </article>
               ))}
             </div>

@@ -27,7 +27,6 @@ export default function CartPage() {
         ...current,
         name: current.name || user.name,
         phone: current.phone || user.phoneNumber,
-        address: current.address || user.location,
       }));
     }
   }, [user]);
@@ -66,53 +65,21 @@ export default function CartPage() {
   }
 
   const handleCheckout = async () => {
+    if (!user) {
+      setCheckoutError('Sign in before placing your order so you can receive its approval in your account inbox.');
+      return;
+    }
+
     const name = deliveryDetails.name.trim();
     const phone = deliveryDetails.phone.trim();
     const address = deliveryDetails.address.trim();
     if (!name || !phone || !address) {
-      setCheckoutError('Enter your name, phone number, and delivery address to continue.');
-      return;
-    }
-    if (user && !isSupabaseConfigured) {
-      setCheckoutError('Order saving is unavailable until Supabase is configured.');
       return;
     }
 
     setSubmitting(true);
     setCheckoutError('');
     try {
-      const createWhatsAppUrl = (orderReference?: string) => {
-        const orderLines = items.map((item) => {
-          const options = [item.selection.flavor, item.selection.size].filter(Boolean).join(', ');
-          const itemTotal = formatPrice(item.product.price * item.quantity);
-
-          return `• ${item.product.name}${options ? ` (${options})` : ''}\n  Qty: ${item.quantity} × ${formatPrice(item.product.price)} = ${itemTotal}`;
-        });
-        const message = [
-          'Hello Kigali Protein Store, I would like to place this order:',
-          ...(orderReference ? [`Order reference: ${orderReference}`] : []),
-          `Customer: ${name}`,
-          `Phone: ${phone}`,
-          `Delivery address: ${address}`,
-          '',
-          ...orderLines,
-          '',
-          `Total items: ${totalItems}`,
-          `Subtotal: ${formatPrice(subtotal)}`,
-          `Delivery: ${formatPrice(DELIVERY_FEE)}`,
-          `Order total: ${formatPrice(total)}`,
-          '',
-          'Please confirm availability and delivery details.',
-        ].join('\n');
-        return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
-      };
-
-      if (!user) {
-        clearCart();
-        window.location.assign(createWhatsAppUrl());
-        return;
-      }
-
       const { order, emailWarning: orderEmailWarning } = await createOrder({
         userId: user.id,
         customerName: name,
@@ -124,7 +91,30 @@ export default function CartPage() {
         deliveryFee: DELIVERY_FEE,
         total,
       });
-      const whatsappUrl = createWhatsAppUrl(order.id);
+      const orderLines = items.map((item) => {
+        const options = [item.selection.flavor, item.selection.size].filter(Boolean).join(', ');
+        const itemTotal = formatPrice(item.product.price * item.quantity);
+
+        return `• ${item.product.name}${options ? ` (${options})` : ''}\n  Qty: ${item.quantity} × ${formatPrice(item.product.price)} = ${itemTotal}`;
+      });
+
+      const message = [
+        'Hello Kigali Protein Store, I would like to place this order:',
+        `Order reference: ${order.id}`,
+        `Customer: ${order.customerName}`,
+        `Phone: ${order.customerPhone}`,
+        `Delivery address: ${order.deliveryAddress}`,
+        '',
+        ...orderLines,
+        '',
+        `Total items: ${totalItems}`,
+        `Delivery: ${formatPrice(order.deliveryFee)}`,
+        `Order total: ${formatPrice(order.total)}`,
+        '',
+        'Please confirm availability and delivery details.',
+      ].join('\n');
+
+      const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
       clearCart();
       if (orderEmailWarning) {
         setEmailWarning(orderEmailWarning);
@@ -301,9 +291,9 @@ export default function CartPage() {
                 <h3 className="text-sm font-bold uppercase tracking-wider text-white">Delivery details</h3>
                 {!user && (
                   <div className="p-3 text-sm text-orange-200 border border-orange-500/30 rounded-sm bg-orange-500/5">
-                    <p>No account needed. Your cart and delivery details will open in WhatsApp so you can send your order.</p>
+                    <p>Sign in is required to place an order and receive its approval in your in-app inbox.</p>
                     <Link to="/account" className="inline-block mt-2 font-semibold text-orange-400 hover:text-orange-300">
-                      Create an account to track orders in the app
+                      Sign in or create an account
                     </Link>
                   </div>
                 )}
@@ -319,24 +309,22 @@ export default function CartPage() {
               </div>
 
               {checkoutError && <p role="alert" className="mb-3 text-sm text-red-400">{checkoutError}</p>}
-              {user && !isSupabaseConfigured && (
+              {!isSupabaseConfigured && (
                 <p className="mb-3 text-xs text-orange-300">
-                  Saving signed-in orders is not configured. Set up Supabase before placing this tracked order.
+                  Global order saving is not configured. Set up Supabase before checkout.
                 </p>
               )}
               <button
                 onClick={() => void handleCheckout()}
                 className="btn-primary w-full justify-center py-4 text-base"
-                disabled={(Boolean(user) && !isSupabaseConfigured) || submitting || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
+                disabled={!user || !isSupabaseConfigured || submitting || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
               >
-                {submitting ? (user ? 'Saving order…' : 'Opening WhatsApp…') : 'Order on WhatsApp'}
+                {submitting ? 'Saving order…' : user ? 'Order on WhatsApp' : 'Sign in to place order'}
                 <ArrowRight size={18} />
               </button>
 
               <div className="mt-4 text-center text-xs text-zinc-500">
-                {user
-                  ? 'Your order will be saved to your account and sent to WhatsApp. All prices are in RWF.'
-                  : 'Your cart and delivery details will be sent to WhatsApp. All prices are in RWF.'}
+                Your order details and cart will be sent to WhatsApp. All prices are in RWF.
               </div>
             </div>
           </div>

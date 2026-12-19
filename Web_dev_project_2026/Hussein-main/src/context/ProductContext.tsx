@@ -120,17 +120,13 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) {
       throw new Error('Global product management is unavailable until Supabase is configured.');
     }
-    const catalogProduct = catalogProducts.find((product) => product.id === productId);
-    if (!catalogProduct) throw new Error('That product is not in the store catalogue.');
 
     const image = update.image
       ?? updates[productId]?.image
-      ?? catalogProduct.image;
+      ?? catalogProducts.find((product) => product.id === productId)?.image;
     const savedUpdate = { ...update, image };
     const { error } = await supabase.from('product_overrides').upsert({
       id: productId,
-      product_name: catalogProduct.name.trim(),
-      product_weight: String(catalogProduct.weight),
       price: update.price,
       in_stock: update.inStock,
       stock_quantity: update.stockQuantity ?? null,

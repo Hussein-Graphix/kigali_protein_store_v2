@@ -19,7 +19,6 @@ export interface Order {
   deliveryFee: number;
   total: number;
   status: OrderStatus;
-  archivedAt: string | null;
 }
 
 export interface OrderNotification {
@@ -29,14 +28,6 @@ export interface OrderNotification {
   title: string;
   message: string;
   isRead: boolean;
-  createdAt: string;
-}
-
-export interface OrderMessage {
-  id: string;
-  orderId: string;
-  senderId: string;
-  body: string;
   createdAt: string;
 }
 
@@ -59,7 +50,6 @@ interface DatabaseOrder {
   delivery_fee: number;
   total: number;
   status: OrderStatus;
-  archived_at?: string | null;
   order_items: DatabaseOrderItem[];
 }
 
@@ -73,30 +63,17 @@ interface DatabaseOrderNotification {
   created_at: string;
 }
 
-interface DatabaseOrderMessage {
-  id: string;
-  order_id: string;
-  sender_id: string;
-  body: string;
-  created_at: string;
-}
-
 interface OrderContextValue {
   orders: Order[];
   notifications: OrderNotification[];
-  messages: OrderMessage[];
   loading: boolean;
   error: string | null;
-  messagesError: string | null;
-  createOrder: (order: Omit<Order, 'id' | 'createdAt' | 'status' | 'archivedAt'>) => Promise<{
+  createOrder: (order: Omit<Order, 'id' | 'createdAt' | 'status'>) => Promise<{
     order: Order;
     emailWarning: string | null;
   }>;
   approveOrder: (orderId: string) => Promise<string | null>;
-  updateOrderDetails: (orderId: string, details: Pick<Order, 'customerName' | 'customerPhone' | 'deliveryAddress'>) => Promise<void>;
-  archiveOrder: (orderId: string) => Promise<void>;
-  restoreArchivedOrder: (orderId: string) => Promise<void>;
-  sendOrderMessage: (orderId: string, body: string) => Promise<void>;
+  deleteApprovedOrder: (orderId: string) => Promise<void>;
   markNotificationRead: (notificationId: string) => Promise<void>;
 }
 
@@ -114,7 +91,6 @@ const fromDatabaseOrder = (row: DatabaseOrder): Order => ({
   deliveryFee: Number(row.delivery_fee),
   total: Number(row.total),
   status: row.status,
-  archivedAt: row.archived_at || null,
   items: (row.order_items || []).map((item) => ({
     id: item.id,
     product: item.product_snapshot,
@@ -133,20 +109,6 @@ const fromDatabaseNotification = (row: DatabaseOrderNotification): OrderNotifica
   createdAt: row.created_at,
 });
 
-const fromDatabaseMessage = (row: DatabaseOrderMessage): OrderMessage => ({
-  id: row.id,
-  orderId: row.order_id,
-  senderId: row.sender_id,
-  body: row.body,
-  createdAt: row.created_at,
-});
-
-const isMissingMessagesSchema = (error: { code?: string; message: string }) =>
-  error.code === '42P01'
-  || error.code === 'PGRST205'
-  || (error.message.toLowerCase().includes('order_messages')
-    && error.message.toLowerCase().includes('schema cache'));
-
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'An unexpected order data error occurred.';
 
@@ -156,11 +118,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   const userRole = user?.role;
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<OrderNotification[]>([]);
-  const [messages, setMessages] = useState<OrderMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [messagesError, setMessagesError] = useState<string | null>(null);
-  const [messagesAvailable, setMessagesAvailable] = useState(false);
 
   useEffect(() => {
     const client = supabase;
@@ -168,20 +127,16 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     if (!client || !userId) {
       setOrders([]);
       setNotifications([]);
-      setMessages([]);
       setErrorMessage(null);
-      setMessagesError(null);
-      setMessagesAvailable(false);
       setLoading(false);
       return;
     }
 
     let active = true;
     const refreshOrders = async () => {
-      const [ordersResult, notificationsResult, messagesResult] = await Promise.all([
+      const [ordersResult, notificationsResult] = await Promise.all([
         client.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }),
         client.from('order_notifications').select('*').order('created_at', { ascending: false }),
-        client.from('order_messages').select('*').order('created_at', { ascending: true }),
       ]);
       if (ordersResult.error) throw new Error(`Could not load shared orders: ${ordersResult.error.message}`);
       if (notificationsResult.error) {
@@ -190,15 +145,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       if (active) {
         setOrders((ordersResult.data as DatabaseOrder[]).map(fromDatabaseOrder));
         setNotifications((notificationsResult.data as DatabaseOrderNotification[]).map(fromDatabaseNotification));
-        setMessages(messagesResult.error
-          ? []
-          : (messagesResult.data as DatabaseOrderMessage[]).map(fromDatabaseMessage));
-        setMessagesError(messagesResult.error
-          ? isMissingMessagesSchema(messagesResult.error)
-            ? 'Apply 20261217050000_order_messaging.sql in the Supabase SQL Editor to enable in-app order messages.'
-            : `Could not load order messages: ${messagesResult.error.message}`
-          : null);
-        setMessagesAvailable(!messagesResult.error);
         setErrorMessage(null);
       }
     };
@@ -269,46 +215,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authLoading, userId, userRole]);
 
-  useEffect(() => {
-    const client = supabase;
-    if (authLoading || !client || !userId || !messagesAvailable) return;
-
-    let active = true;
-    const channel = client
-      .channel(`order-messages-${userId}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'order_messages',
-      }, () => {
-        void client
-          .from('order_messages')
-          .select('*')
-          .order('created_at', { ascending: true })
-          .then(({ data, error }) => {
-            if (!active) return;
-            if (error) {
-              setMessagesError(`Could not refresh order messages: ${error.message}`);
-              return;
-            }
-            setMessages((data as DatabaseOrderMessage[]).map(fromDatabaseMessage));
-            setMessagesError(null);
-          });
-      })
-      .subscribe((status) => {
-        if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-          setErrorMessage(`Live order messages are unavailable (${status}).`);
-        }
-      });
-
-    return () => {
-      active = false;
-      void client.removeChannel(channel);
-    };
-  }, [authLoading, userId, messagesAvailable]);
-
   const createOrder = async (
-    order: Omit<Order, 'id' | 'createdAt' | 'status' | 'archivedAt'>
+    order: Omit<Order, 'id' | 'createdAt' | 'status'>
   ): Promise<{ order: Order; emailWarning: string | null }> => {
     if (!userId) throw new Error('Sign in before placing an order so you can receive its approval in your account inbox.');
     if (!supabase) {
@@ -329,14 +237,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         selection: item.selection,
       })),
     });
-    if (error) {
-      if (error.message.toLowerCase().includes('no administrator account is configured to receive orders')) {
-        throw new Error(
-          'No administrator account is configured to receive orders. Promote the designated account to admin in Supabase, then try again. See supabase/README.md.'
-        );
-      }
-      throw new Error(`Could not submit order: ${error.message}`);
-    }
+    if (error) throw new Error(`Could not submit order: ${error.message}`);
     if (!data) throw new Error('The server did not return the saved order.');
 
     const savedOrder = data as Pick<DatabaseOrder, 'id' | 'created_at' | 'status' | 'user_id'>;
@@ -346,7 +247,6 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       userId: savedOrder.user_id || order.userId,
       createdAt: savedOrder.created_at,
       status: savedOrder.status,
-      archivedAt: null,
     };
     setOrders((current) => [createdOrder, ...current.filter((item) => item.id !== createdOrder.id)]);
     setErrorMessage(null);
@@ -394,106 +294,18 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateOrderDetails = async (
-    orderId: string,
-    details: Pick<Order, 'customerName' | 'customerPhone' | 'deliveryAddress'>
-  ) => {
+  const deleteApprovedOrder = async (orderId: string) => {
     if (!supabase) throw new Error('Order management is unavailable until Supabase is configured.');
-    if (userRole !== 'admin') throw new Error('Only administrators can update order details.');
-
-    const customerName = details.customerName.trim();
-    const customerPhone = details.customerPhone.trim();
-    const deliveryAddress = details.deliveryAddress.trim();
-    if (!customerName || !customerPhone || !deliveryAddress) {
-      throw new Error('Customer name, phone number, and delivery address are required.');
-    }
-
     const { data, error } = await supabase
       .from('orders')
-      .update({
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        delivery_address: deliveryAddress,
-      })
+      .delete()
       .eq('id', orderId)
+      .eq('status', 'Approved')
       .select('id')
       .maybeSingle();
-    if (error) throw new Error(`Could not update order details: ${error.message}`);
-    if (!data) throw new Error('The order was not found or you do not have permission to update it.');
-
-    setOrders((current) => current.map((order) =>
-      order.id === orderId
-        ? { ...order, customerName, customerPhone, deliveryAddress }
-        : order
-    ));
-  };
-
-  const archiveOrder = async (orderId: string) => {
-    if (!supabase) throw new Error('Order management is unavailable until Supabase is configured.');
-    if (userRole !== 'admin') throw new Error('Only administrators can archive orders.');
-    const archivedAt = new Date().toISOString();
-    const { data, error } = await supabase
-      .from('orders')
-      .update({ archived_at: archivedAt })
-      .eq('id', orderId)
-      .is('archived_at', null)
-      .select('id')
-      .maybeSingle();
-    if (error) throw new Error(`Could not archive order: ${error.message}`);
-    if (!data) throw new Error('The order was not found or has already been archived.');
-    setOrders((current) => current.map((order) =>
-      order.id === orderId ? { ...order, archivedAt } : order
-    ));
-  };
-
-  const restoreArchivedOrder = async (orderId: string) => {
-    if (!supabase) throw new Error('Order management is unavailable until Supabase is configured.');
-    if (userRole !== 'admin') throw new Error('Only administrators can restore archived orders.');
-    const { data, error } = await supabase
-      .from('orders')
-      .update({ archived_at: null })
-      .eq('id', orderId)
-      .not('archived_at', 'is', null)
-      .select('id')
-      .maybeSingle();
-    if (error) throw new Error(`Could not restore order: ${error.message}`);
-    if (!data) throw new Error('The archived order was not found or has already been restored.');
-    setOrders((current) => current.map((order) =>
-      order.id === orderId ? { ...order, archivedAt: null } : order
-    ));
-  };
-
-  const sendOrderMessage = async (orderId: string, body: string) => {
-    if (!supabase || !userId) throw new Error('Sign in before sending an order message.');
-    if (userRole !== 'customer' && userRole !== 'admin') {
-      throw new Error('Only customers and administrators can use order messaging.');
-    }
-    if (messagesError) throw new Error(messagesError);
-    const trimmedBody = body.trim();
-    if (!trimmedBody) throw new Error('Enter a message before sending.');
-    if (trimmedBody.length > 2000) throw new Error('Messages must be 2000 characters or fewer.');
-
-    const { data, error } = await supabase
-      .from('order_messages')
-      .insert({
-        order_id: orderId,
-        sender_id: userId,
-        body: trimmedBody,
-      })
-      .select('*')
-      .single();
-    if (error) {
-      if (isMissingMessagesSchema(error)) {
-        throw new Error('In-app order messaging is unavailable until migration 20261217050000_order_messaging.sql is applied.');
-      }
-      throw new Error(`Could not send your order message: ${error.message}`);
-    }
-
-    const createdMessage = fromDatabaseMessage(data as DatabaseOrderMessage);
-    setMessages((current) => current.some((message) => message.id === createdMessage.id)
-      ? current
-      : [...current, createdMessage].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
-    setMessagesError(null);
+    if (error) throw new Error(`Could not delete order: ${error.message}`);
+    if (!data) throw new Error('Only approved orders can be deleted.');
+    setOrders((current) => current.filter((order) => order.id !== orderId));
   };
 
   const markNotificationRead = async (notificationId: string) => {
@@ -512,16 +324,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       value={{
         orders,
         notifications,
-        messages,
         loading,
         error: errorMessage,
-        messagesError,
         createOrder,
         approveOrder,
-        updateOrderDetails,
-        archiveOrder,
-        restoreArchivedOrder,
-        sendOrderMessage,
+        deleteApprovedOrder,
         markNotificationRead,
       }}
     >
