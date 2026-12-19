@@ -32,14 +32,28 @@ Supabase provides shared authentication, product and stock updates, product imag
 
    Confirm the statement updated exactly one profile. Customer registrations are assigned the `customer` role by the database trigger and cannot promote themselves.
 
-7. To enable email alerts, deploy the Edge Function and set its server-only email provider secrets. This setup uses [Resend](https://resend.com/) with a verified sender:
+7. To enable email alerts with [Resend](https://resend.com/):
 
-   ```powershell
-   supabase functions deploy send-order-email
-   supabase secrets set RESEND_API_KEY=your-resend-api-key EMAIL_FROM="Kigali Protein Store <orders@your-verified-domain.com>"
-   ```
+   - In Resend, create an API key with permission to send email and verify a domain you control. Complete the DNS verification Resend provides. A Resend test-domain sender can only deliver to permitted/verified recipients; use your verified store domain for customer notifications.
+   - Install and authenticate the [Supabase CLI](https://supabase.com/docs/guides/cli), then from this project directory link the intended Supabase project. Get its project reference from **Supabase Dashboard → Project Settings → General**:
 
-   Run these commands from the linked Supabase project. Do not commit the Resend key or put it in `VITE_*` variables. The Supabase Edge Function runtime supplies the project credentials it needs; the service-role key must never be exposed to the browser.
+     ```powershell
+     supabase login
+     supabase link --project-ref YOUR_PROJECT_REF
+     ```
+
+   - Set the Resend key and a sender address on the verified domain, then deploy the function:
+
+     ```powershell
+     supabase secrets set RESEND_API_KEY=re_your_key EMAIL_FROM="Kigali Protein Store <orders@your-verified-domain.com>"
+     supabase functions deploy send-order-email
+     ```
+
+   Keep the real Resend key in your local terminal only. Never commit it, put it in `.env`, or use a `VITE_*` variable. The function uses Supabase's server-side credentials; never expose a service-role key to the browser.
+
+   - Test by submitting a signed-in customer order and confirming it appears in the admin inbox and admin email. Then enable email notifications in a customer account, approve an order in the admin panel, and verify the customer receives the approval email. Approval emails are not sent to customers who have not opted in. In-app inbox updates work without Resend.
+
+   If a notification email fails, the saved order and in-app notification remain intact. Check **Supabase Dashboard → Edge Functions → Logs** for `send-order-email`; verify the Resend API key, verified sender/domain, recipient address, and deployed function. Do not share API keys in logs or chat.
 
 Orders must be placed while signed in so the customer's account can receive approval notifications. New orders appear in each admin's app inbox and send an email to admin profiles. When an admin confirms an order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**. Customers can update their name, phone number, and delivery location there; saved phone numbers and locations prefill checkout.
 
