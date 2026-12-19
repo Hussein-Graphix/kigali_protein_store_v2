@@ -13,6 +13,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
+import OrderItemsReview from '../components/OrderItemsReview';
 import PasswordField from '../components/PasswordField';
 import PasswordSettings from '../components/PasswordSettings';
 import { useAuth } from '../context/AuthContext';
@@ -367,14 +368,10 @@ export default function AccountPage() {
                       {order.status}
                     </span>
                   </div>
-                  <ul className="mt-5 space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-300">
-                    {order.items.map((item) => (
-                      <li key={item.id} className="flex justify-between gap-4">
-                        <span>{item.product.name}{item.selection.size ? ` · ${item.selection.size}` : ''}{item.selection.flavor ? ` · ${item.selection.flavor}` : ''} × {item.quantity}</span>
-                        <span>{formatPrice(item.product.price * item.quantity)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-5 border-t border-zinc-800 pt-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">Order items</p>
+                    <OrderItemsReview items={order.items} />
+                  </div>
                   <div className="flex justify-between pt-4 mt-4 font-bold text-white border-t border-zinc-800">
                     <span>Total (delivery included)</span><span className="text-orange-500">{formatPrice(order.total)}</span>
                   </div>

@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
+import OrderItemsReview from '../components/OrderItemsReview';
 import PasswordSettings from '../components/PasswordSettings';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
@@ -90,6 +91,7 @@ export default function AdminPage() {
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
   const [actionWarning, setActionWarning] = useState('');
+  const [approvingOrderId, setApprovingOrderId] = useState<string | null>(null);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const [platformUsers, setPlatformUsers] = useState<PlatformProfile[]>([]);
   const [platformUsersLoading, setPlatformUsersLoading] = useState(true);
@@ -223,12 +225,15 @@ export default function AdminPage() {
     setActionError('');
     setActionNotice('');
     setActionWarning('');
+    setApprovingOrderId(orderId);
     try {
       const emailNotice = await approveOrder(orderId);
       setActionNotice('Order confirmed in the app. The customer inbox has been updated.');
       if (emailNotice) setActionWarning(emailNotice);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Unable to approve order.');
+    } finally {
+      setApprovingOrderId(null);
     }
   };
 
@@ -696,11 +701,21 @@ export default function AdminPage() {
                 </>
               )}
             </section>
-            <OrderInbox />
+            <OrderInbox
+              canApproveOrders
+              approvingOrderId={approvingOrderId}
+              onApproveOrder={(orderId) => void handleApprove(orderId)}
+            />
           </>
         )}
 
-        {activeSection === 'orders' && <OrderInbox />}
+        {activeSection === 'orders' && (
+          <OrderInbox
+            canApproveOrders
+            approvingOrderId={approvingOrderId}
+            onApproveOrder={(orderId) => void handleApprove(orderId)}
+          />
+        )}
 
         <section className={activeSection === 'customers' ? 'mb-12' : 'hidden'}>
           <h2 className="text-xl font-bold text-white mb-4">Customers</h2>
@@ -835,8 +850,12 @@ export default function AdminPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {order.status === 'Pending approval' ? (
-                        <button onClick={() => void handleApprove(order.id)} className="btn-primary py-2 px-4">
-                          <CheckCircle size={16} /> Confirm order
+                        <button
+                          onClick={() => void handleApprove(order.id)}
+                          disabled={approvingOrderId === order.id}
+                          className="btn-primary py-2 px-4 disabled:opacity-50"
+                        >
+                          <CheckCircle size={16} /> {approvingOrderId === order.id ? 'Approving…' : 'Confirm order'}
                         </button>
                       ) : (
                         <button
@@ -848,9 +867,12 @@ export default function AdminPage() {
                       )}
                     </div>
                   </div>
-                  <div className="mt-4 pt-4 border-t border-zinc-800 text-sm">
-                    <p className="text-zinc-300">{order.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
-                    <p className="text-orange-500 font-bold mt-1">{formatPrice(order.total)}</p>
+                  <div className="mt-4 border-t border-zinc-800 pt-4">
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      Order items · {order.items.reduce((sum, item) => sum + item.quantity, 0)} total
+                    </p>
+                    <OrderItemsReview items={order.items} />
+                    <p className="mt-4 text-right text-sm font-bold text-orange-400">{formatPrice(order.total)}</p>
                   </div>
                 </article>
               ))}

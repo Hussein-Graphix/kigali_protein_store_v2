@@ -66,32 +66,39 @@ export default function CartPage() {
   }
 
   const handleCheckout = async () => {
-    if (!user) {
-      setCheckoutError('Sign in before placing your order so you can receive its approval in your account inbox.');
-      return;
-    }
-
     const name = deliveryDetails.name.trim();
     const phone = deliveryDetails.phone.trim();
     const address = deliveryDetails.address.trim();
     if (!name || !phone || !address) {
+      setCheckoutError('Enter your name, phone number, and delivery address to continue.');
+      return;
+    }
+    if (user && !isSupabaseConfigured) {
+      setCheckoutError('Order saving is unavailable until Supabase is configured.');
       return;
     }
 
     setSubmitting(true);
     setCheckoutError('');
     try {
-      const { order, emailWarning: orderEmailWarning } = await createOrder({
-        userId: user.id,
-        customerName: name,
-        customerPhone: phone,
-        deliveryAddress: address,
-        paymentDetails: DEFAULT_PAYMENT_DETAILS,
-        items,
-        subtotal,
-        deliveryFee: DELIVERY_FEE,
-        total,
-      });
+      let orderReference = '';
+      let orderEmailWarning: string | null = null;
+      if (user) {
+        const result = await createOrder({
+          userId: user.id,
+          customerName: name,
+          customerPhone: phone,
+          deliveryAddress: address,
+          paymentDetails: DEFAULT_PAYMENT_DETAILS,
+          items,
+          subtotal,
+          deliveryFee: DELIVERY_FEE,
+          total,
+        });
+        orderReference = result.order.id;
+        orderEmailWarning = result.emailWarning;
+      }
+
       const orderLines = items.map((item) => {
         const options = [item.selection.flavor, item.selection.size].filter(Boolean).join(', ');
         const itemTotal = formatPrice(item.product.price * item.quantity);
@@ -101,16 +108,17 @@ export default function CartPage() {
 
       const message = [
         'Hello Kigali Protein Store, I would like to place this order:',
-        `Order reference: ${order.id}`,
-        `Customer: ${order.customerName}`,
-        `Phone: ${order.customerPhone}`,
-        `Delivery address: ${order.deliveryAddress}`,
+        ...(orderReference ? [`Order reference: ${orderReference}`] : []),
+        `Customer: ${name}`,
+        `Phone: ${phone}`,
+        `Delivery address: ${address}`,
         '',
         ...orderLines,
         '',
         `Total items: ${totalItems}`,
-        `Delivery: ${formatPrice(order.deliveryFee)}`,
-        `Order total: ${formatPrice(order.total)}`,
+        `Subtotal: ${formatPrice(subtotal)}`,
+        `Delivery: ${formatPrice(DELIVERY_FEE)}`,
+        `Order total: ${formatPrice(total)}`,
         '',
         'Please confirm availability and delivery details.',
       ].join('\n');
@@ -119,7 +127,7 @@ export default function CartPage() {
       clearCart();
       if (orderEmailWarning) {
         setEmailWarning(orderEmailWarning);
-        setSavedOrderReference(order.id);
+        setSavedOrderReference(orderReference);
         setSavedOrderWhatsAppUrl(whatsappUrl);
         return;
       }
@@ -306,9 +314,9 @@ export default function CartPage() {
                 <h3 className="text-sm font-bold uppercase tracking-wider text-white">Delivery details</h3>
                 {!user && (
                   <div className="p-3 text-sm text-orange-200 border border-orange-500/30 rounded-sm bg-orange-500/5">
-                    <p>Sign in is required to place an order and receive its approval in your in-app inbox.</p>
+                    <p>You can order as a guest. Your details and cart will be sent to the store in WhatsApp; guest orders are not saved to an account.</p>
                     <Link to="/account" className="inline-block mt-2 font-semibold text-orange-400 hover:text-orange-300">
-                      Sign in or create an account
+                      Sign in or create an account to track orders
                     </Link>
                   </div>
                 )}
@@ -324,22 +332,25 @@ export default function CartPage() {
               </div>
 
               {checkoutError && <p role="alert" className="mb-3 text-sm text-red-400">{checkoutError}</p>}
-              {!isSupabaseConfigured && (
+              {user && !isSupabaseConfigured && (
                 <p className="mb-3 text-xs text-orange-300">
-                  Global order saving is not configured. Set up Supabase before checkout.
+                  Saved order checkout is unavailable until Supabase is configured. You can still place an order as a guest.
                 </p>
               )}
               <button
                 onClick={() => void handleCheckout()}
                 className="btn-primary w-full justify-center py-4 text-base"
-                disabled={!user || !isSupabaseConfigured || submitting || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
+                disabled={(Boolean(user) && !isSupabaseConfigured) || submitting || !deliveryDetails.name.trim() || !deliveryDetails.phone.trim() || !deliveryDetails.address.trim()}
               >
-                {submitting ? 'Saving order…' : user ? 'Order on WhatsApp' : 'Sign in to place order'}
+                {submitting ? user ? 'Saving order…' : 'Opening WhatsApp…' : 'Order on WhatsApp'}
                 <ArrowRight size={18} />
               </button>
 
               <div className="mt-4 text-center text-xs text-zinc-500">
-                Your order details and cart will be sent to WhatsApp. All prices are in RWF.
+                {user
+                  ? 'Your order will be saved and a prepared message with your cart will open in WhatsApp.'
+                  : 'A prepared message with your cart will open in WhatsApp. Review and send it to place your order.'}
+                {' '}All prices are in RWF.
               </div>
             </div>
           </div>
