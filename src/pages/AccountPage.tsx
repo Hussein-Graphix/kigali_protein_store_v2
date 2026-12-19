@@ -1,6 +1,17 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Bell, LogIn, PackageCheck, Save, UserPlus } from 'lucide-react';
+import {
+  Bell,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Package,
+  PackageCheck,
+  Save,
+  ShieldCheck,
+  UserRound,
+  UserPlus,
+} from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
 import PasswordField from '../components/PasswordField';
 import PasswordSettings from '../components/PasswordSettings';
@@ -9,6 +20,16 @@ import { useOrders } from '../context/OrderContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 const formatPrice = (price: number) => `${new Intl.NumberFormat('en-RW').format(Math.round(price))} RWF`;
+
+type CustomerSection = 'overview' | 'orders' | 'inbox' | 'account' | 'security';
+
+const customerSections: { id: CustomerSection; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'orders', label: 'My orders', icon: Package },
+  { id: 'inbox', label: 'Inbox', icon: Bell },
+  { id: 'account', label: 'Account details', icon: UserRound },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
+];
 
 export default function AccountPage() {
   const {
@@ -22,7 +43,7 @@ export default function AccountPage() {
     updateProfile,
     logout,
   } = useAuth();
-  const { orders, loading: ordersLoading, error: ordersError } = useOrders();
+  const { orders, notifications, loading: ordersLoading, error: ordersError } = useOrders();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -34,6 +55,7 @@ export default function AccountPage() {
   const [settingsSubmitting, setSettingsSubmitting] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [settingsNotice, setSettingsNotice] = useState('');
+  const [activeSection, setActiveSection] = useState<CustomerSection>('overview');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -164,21 +186,85 @@ export default function AccountPage() {
       if (!result.success) setError(result.message || 'Unable to sign out.');
     };
 
+    const pendingOrderCount = customerOrders.filter((order) => order.status === 'Pending approval').length;
+    const unreadCount = notifications.filter((notification) => !notification.isRead).length;
+
     return (
-      <div className="min-h-screen bg-zinc-950 pt-28 pb-16">
-        <div className="max-w-5xl px-4 mx-auto sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+      <div className="min-h-screen bg-zinc-950 pt-36 pb-16 lg:pt-28">
+        <aside className="fixed inset-x-0 top-20 z-30 border-b border-zinc-800 bg-zinc-950/95 p-3 backdrop-blur lg:inset-y-20 lg:right-auto lg:w-64 lg:border-b-0 lg:border-r lg:p-5">
+          <div className="mb-8 hidden lg:block">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-orange-400">Customer account</p>
+            <p className="mt-2 text-sm text-zinc-500">Your orders and settings</p>
+          </div>
+          <nav aria-label="Account sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+            {customerSections.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveSection(id)}
+                aria-current={activeSection === id ? 'page' : undefined}
+                className={`flex shrink-0 items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors lg:w-full ${
+                  activeSection === id
+                    ? 'bg-orange-500/10 text-orange-300'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+                }`}
+              >
+                <Icon size={17} />
+                <span>{label}</span>
+                {id === 'inbox' && unreadCount > 0 && (
+                  <span className="ml-auto rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-8 hidden border-t border-zinc-800 pt-5 lg:block">
+            <p className="truncate text-sm font-medium text-white">{user.name}</p>
+            <p className="mt-1 truncate text-xs text-zinc-500">{user.email}</p>
+            <button onClick={() => void handleLogout()} className="mt-5 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
+              <LogOut size={16} /> Sign out
+            </button>
+          </div>
+        </aside>
+        <main className="lg:ml-64">
+        <div className="max-w-7xl px-4 mx-auto sm:px-6 lg:px-8">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="section-subtitle">My account</p>
+              <p className="section-subtitle">{customerSections.find((section) => section.id === activeSection)?.label || 'My account'}</p>
               <h1 className="text-4xl text-white heading-display">Hello, {user.name}</h1>
-              <p className="mt-2 text-zinc-400">Track your order approvals here.</p>
+              <p className="mt-2 text-zinc-400">Your account, orders, and preferences.</p>
             </div>
-            <button onClick={() => void handleLogout()} className="btn-outline">Sign out</button>
+            <button onClick={() => void handleLogout()} className="btn-outline lg:hidden">
+              <LogOut size={16} /> Sign out
+            </button>
           </div>
           {error && <p role="alert" className="mb-5 text-sm text-red-400">{error}</p>}
           {ordersError && <p role="alert" className="mb-5 text-sm text-red-400">{ordersError}</p>}
 
-          <section className="p-6 mb-10 card">
+          {activeSection === 'overview' && (
+            <section aria-label="Account overview" className="mb-8 grid gap-4 sm:grid-cols-3">
+              {[
+                { label: 'Total orders', value: ordersLoading ? '—' : customerOrders.length },
+                { label: 'Awaiting approval', value: ordersLoading ? '—' : pendingOrderCount },
+                { label: 'Unread messages', value: ordersLoading ? '—' : unreadCount },
+              ].map((stat) => (
+                <article key={stat.label} className="card p-5">
+                  <p className="text-sm text-zinc-500">{stat.label}</p>
+                  <p className="mt-2 text-3xl font-semibold text-white">{stat.value}</p>
+                </article>
+              ))}
+              <div className="card flex flex-wrap items-center justify-between gap-4 p-5 sm:col-span-3">
+                <div>
+                  <h2 className="font-semibold text-white">Looking for something?</h2>
+                  <p className="mt-1 text-sm text-zinc-500">Browse the catalog and place your next order.</p>
+                </div>
+                <Link to="/products" className="btn-primary">Browse products</Link>
+              </div>
+            </section>
+          )}
+
+          <section className={`p-6 mb-10 card ${activeSection === 'account' ? '' : 'hidden'}`}>
             <h2 className="text-xl font-bold text-white">Account settings</h2>
             <p className="mt-1 mb-5 text-sm text-zinc-400">{user.email}</p>
             {!user.profileSettingsAvailable ? (
@@ -254,12 +340,11 @@ export default function AccountPage() {
             )}
           </section>
 
-          <div className="mb-10">
-            <PasswordSettings />
-          </div>
+          {activeSection === 'security' && <PasswordSettings />}
 
-          <OrderInbox />
+          {activeSection === 'inbox' && <OrderInbox />}
 
+          <section className={activeSection === 'orders' ? '' : 'hidden'}>
           {ordersLoading ? (
             <div className="p-8 text-center card text-zinc-400">Loading your orders…</div>
           ) : customerOrders.length === 0 ? (
@@ -297,7 +382,9 @@ export default function AccountPage() {
               ))}
             </div>
           )}
+          </section>
         </div>
+        </main>
       </div>
     );
   }
