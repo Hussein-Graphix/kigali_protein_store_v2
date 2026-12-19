@@ -25,6 +25,22 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 const formatPrice = (price: number) =>
   `${new Intl.NumberFormat('en-RW').format(Math.round(price))} RWF`;
 
+const dateInputValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+const dateOrdinal = (dateValue: string) => {
+  const [year, month, day] = dateValue.split('-').map(Number);
+  return Date.UTC(year, month - 1, day) / 86400000;
+};
+
+interface SalesPeriod {
+  start: Date;
+  end: Date;
+  sales: number;
+  cashflow: number;
+  orders: number;
+}
+
 const PRODUCTS_PER_PAGE = 10;
 
 type AdminSection = 'overview' | 'orders' | 'customers' | 'products' | 'security';
@@ -85,6 +101,15 @@ export default function AdminPage() {
   const [newProductDraft, setNewProductDraft] = useState(initialProductDraft);
   const [newProductVariants, setNewProductVariants] = useState<{ weight: string; price: string }[]>([]);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [insightEndDate, setInsightEndDate] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  });
+  const [insightStartDate, setInsightStartDate] = useState(() => {
+    const start = new Date();
+    start.setDate(start.getDate() - 6);
+    return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+  });
 
   useEffect(() => {
     const client = supabase;
@@ -412,6 +437,59 @@ export default function AdminPage() {
   const visibleProducts = products.slice(firstProductIndex, firstProductIndex + PRODUCTS_PER_PAGE);
   const customerCount = platformUsers.filter((profile) => profile.role === 'customer').length;
   const pendingOrderCount = orders.filter((order) => order.status === 'Pending approval').length;
+  const validInsightRange = Boolean(
+    insightStartDate
+    && insightEndDate
+    && dateOrdinal(insightStartDate) <= dateOrdinal(insightEndDate)
+  );
+  const insightDayCount = validInsightRange
+    ? dateOrdinal(insightEndDate) - dateOrdinal(insightStartDate) + 1
+    : 0;
+  const daysPerInsightPeriod = insightDayCount <= 31 ? 1 : insightDayCount <= 365 ? 7 : 30;
+  const salesPeriods: SalesPeriod[] = [];
+
+  if (validInsightRange) {
+    const periodCount = Math.ceil(insightDayCount / daysPerInsightPeriod);
+    for (let index = 0; index < periodCount; index += 1) {
+      const periodStart = new Date(`${insightStartDate}T00:00:00`);
+      periodStart.setDate(periodStart.getDate() + index * daysPerInsightPeriod);
+      const periodEnd = new Date(periodStart);
+      periodEnd.setDate(periodEnd.getDate() + Math.min(daysPerInsightPeriod, insightDayCount - index * daysPerInsightPeriod) - 1);
+      salesPeriods.push({ start: periodStart, end: periodEnd, sales: 0, cashflow: 0, orders: 0 });
+    }
+
+    orders.forEach((order) => {
+      const orderDate = new Date(order.createdAt);
+      const orderDateValue = dateInputValue(orderDate);
+      if (orderDateValue < insightStartDate || orderDateValue > insightEndDate) return;
+      const periodIndex = Math.floor((dateOrdinal(orderDateValue) - dateOrdinal(insightStartDate)) / daysPerInsightPeriod);
+      const period = salesPeriods[periodIndex];
+      if (!period) return;
+      if (order.status === 'Approved') {
+        period.sales += order.subtotal;
+        period.cashflow += order.total;
+        period.orders += 1;
+      }
+    });
+  }
+
+  const approvedSalesInRange = validInsightRange
+    ? orders.filter((order) => {
+      const orderDate = dateInputValue(new Date(order.createdAt));
+      return orderDate >= insightStartDate && orderDate <= insightEndDate && order.status === 'Approved';
+    })
+    : [];
+  const pendingSalesInRange = validInsightRange
+    ? orders.filter((order) => {
+      const orderDate = dateInputValue(new Date(order.createdAt));
+      return orderDate >= insightStartDate && orderDate <= insightEndDate && order.status === 'Pending approval';
+    })
+    : [];
+  const insightSalesTotal = approvedSalesInRange.reduce((sum, order) => sum + order.subtotal, 0);
+  const insightCashflowTotal = approvedSalesInRange.reduce((sum, order) => sum + order.total, 0);
+  const insightPendingTotal = pendingSalesInRange.reduce((sum, order) => sum + order.total, 0);
+  const maxPeriodValue = Math.max(1, ...salesPeriods.flatMap((period) => [period.sales, period.cashflow]));
+  const insightGroupingLabel = daysPerInsightPeriod === 1 ? 'Daily' : daysPerInsightPeriod === 7 ? 'Weekly' : '30-day periods';
 
   return (
     <div className="min-h-screen bg-zinc-950 pt-36 pb-16 lg:pt-28">
@@ -507,6 +585,116 @@ export default function AdminPage() {
                   <p className="mt-2 text-3xl font-semibold text-white">{stat.value}</p>
                 </article>
               ))}
+            </section>
+            <section aria-label="Sales and cashflow insights" className="card mb-8 p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-400">Store performance</p>
+                  <h2 className="mt-2 text-2xl font-semibold text-white">Sales &amp; cashflow</h2>
+                  <p className="mt-1 text-sm text-zinc-500">Approved orders, grouped by the date they were placed.</p>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <label className="block text-xs text-zinc-500">
+                    From
+                    <input
+                      type="date"
+                      value={insightStartDate}
+                      max={insightEndDate}
+                      onChange={(event) => setInsightStartDate(event.target.value)}
+                      aria-label="Insights start date"
+                      className="mt-1 block rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                    />
+                  </label>
+                  <label className="block text-xs text-zinc-500">
+                    To
+                    <input
+                      type="date"
+                      value={insightEndDate}
+                      min={insightStartDate}
+                      onChange={(event) => setInsightEndDate(event.target.value)}
+                      aria-label="Insights end date"
+                      className="mt-1 block rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {!validInsightRange ? (
+                <p role="alert" className="mt-6 text-sm text-amber-300">Choose a valid date range to view sales insights.</p>
+              ) : (
+                <>
+                  <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {[
+                      { label: 'Approved sales', value: formatPrice(insightSalesTotal) },
+                      { label: 'Cashflow collected', value: formatPrice(insightCashflowTotal) },
+                      { label: 'Approved orders', value: String(approvedSalesInRange.length) },
+                      { label: 'Pending order value', value: formatPrice(insightPendingTotal) },
+                    ].map((stat) => (
+                      <article key={stat.label} className="rounded-sm border border-zinc-800 bg-zinc-900/60 p-4">
+                        <p className="text-xs text-zinc-500">{stat.label}</p>
+                        <p className="mt-2 text-lg font-semibold text-white">{ordersLoading ? '—' : stat.value}</p>
+                      </article>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 border-t border-zinc-800 pt-5">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm font-semibold text-white">{insightGroupingLabel} performance</p>
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+                        <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-orange-500" /> Sales</span>
+                        <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Cashflow</span>
+                      </div>
+                    </div>
+                    {ordersLoading ? (
+                      <p className="py-8 text-center text-sm text-zinc-500">Loading sales data…</p>
+                    ) : salesPeriods.every((period) => period.sales === 0 && period.cashflow === 0) ? (
+                      <p className="py-8 text-center text-sm text-zinc-500">No approved sales in this date range.</p>
+                    ) : (
+                      <div className="max-h-[28rem] space-y-4 overflow-y-auto pr-2">
+                        {salesPeriods.map((period) => {
+                          const startLabel = period.start.toLocaleDateString('en-RW', { day: 'numeric', month: 'short' });
+                          const endLabel = period.end.toLocaleDateString('en-RW', { day: 'numeric', month: 'short' });
+                          const periodLabel = startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+                          const salesWidth = `${Math.max(0, (period.sales / maxPeriodValue) * 100)}%`;
+                          const cashflowWidth = `${Math.max(0, (period.cashflow / maxPeriodValue) * 100)}%`;
+                          return (
+                            <div key={dateInputValue(period.start)} className="grid gap-2 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+                              <div className="flex items-baseline justify-between gap-2 sm:block">
+                                <span className="text-xs font-medium text-zinc-300">{periodLabel}</span>
+                                <span className="text-[11px] text-zinc-500">{period.orders} approved</span>
+                              </div>
+                              <div className="space-y-1.5">
+                                <div
+                                  role="img"
+                                  aria-label={`${periodLabel} approved sales ${formatPrice(period.sales)}`}
+                                  className="h-2 overflow-hidden rounded-full bg-zinc-800"
+                                >
+                                  <div className="h-full rounded-full bg-orange-500" style={{ width: salesWidth }} />
+                                </div>
+                                <div
+                                  role="img"
+                                  aria-label={`${periodLabel} cashflow ${formatPrice(period.cashflow)}`}
+                                  className="h-2 overflow-hidden rounded-full bg-zinc-800"
+                                >
+                                  <div className="h-full rounded-full bg-emerald-500" style={{ width: cashflowWidth }} />
+                                </div>
+                              </div>
+                              <div className="flex justify-between gap-4 text-[11px] sm:block sm:text-right">
+                                <span className="text-orange-300">{formatPrice(period.sales)}</span>
+                                <span className="text-emerald-300">{formatPrice(period.cashflow)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-4 text-xs text-zinc-600">
+                    Sales are approved order subtotals. Cashflow includes delivery fees; pending order value is shown separately.
+                    {` ${insightDayCount} ${insightDayCount === 1 ? 'day' : 'days'} selected.`}
+                  </p>
+                </>
+              )}
             </section>
             <OrderInbox />
           </>

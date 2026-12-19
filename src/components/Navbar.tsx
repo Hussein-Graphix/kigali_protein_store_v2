@@ -72,8 +72,13 @@ export default function Navbar() {
             <Link
               to={user?.role === 'admin' ? '/admin' : '/account'}
               aria-label={`${user?.role === 'admin' ? 'Open admin panel' : 'Open my account'}${unreadNotifications ? `, ${unreadNotifications} unread inbox messages` : ''}`}
-              className="p-2 text-zinc-300 hover:text-orange-500 transition-colors relative"
+              className="relative inline-flex items-center gap-2 p-2 text-zinc-300 transition-colors hover:text-orange-500"
             >
+              {user && (
+                <span className="max-w-16 truncate text-xs font-bold text-white sm:max-w-28 sm:text-sm">
+                  {user.name.trim().split(/\s+/)[0] || user.email.split('@')[0]}
+                </span>
+              )}
               <User size={21} />
               {unreadNotifications > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">
