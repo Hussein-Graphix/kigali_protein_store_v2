@@ -108,9 +108,10 @@ export default function AccountPage() {
             <p className="mt-1 mb-5 text-sm text-zinc-400">{user.email}</p>
             {!user.profileSettingsAvailable ? (
               <p role="alert" className="text-sm text-amber-300">
-                Sign-in is available, but phone and email settings need the latest Supabase migration:
-                <code className="block mt-2">20261217020000_profile_settings_and_admin_directory.sql</code>
-                Apply it in the Supabase SQL Editor. See <code>supabase/README.md</code>.
+                Your account is signed in, but this Supabase project is missing the database update required for
+                phone and email settings. In the Supabase Dashboard, open SQL Editor and run:
+                <code className="block mt-2">supabase/migrations/20261217020000_profile_settings_and_admin_directory.sql</code>
+                <span className="block mt-2">After it succeeds, reload this page. See <code>supabase/README.md</code> for setup details.</span>
               </p>
             ) : (
               <form onSubmit={(event) => void saveSettings(event)} className="space-y-4">

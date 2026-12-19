@@ -12,6 +12,7 @@ Supabase provides shared authentication, product and stock updates, product imag
    - `migrations/20261217050000_order_messaging.sql`
    - `migrations/20261217060000_server_order_pricing.sql`
    - `migrations/20261219000000_admin_order_cleanup.sql`
+
 3. In Supabase **Project Settings → API**, copy the project URL and the public anon/publishable key to a local `.env` file:
 
    ```env
@@ -45,3 +46,5 @@ Orders must be placed while signed in so the customer's account can receive appr
 Admins can review platform users, their order history, and contact details in the admin panel; they can also update shared stock and product details and upload/replace product images. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update only their own contact preferences and lets admins read the user directory.
 
 Never use a Supabase service-role/secret key in this frontend. Row-level security policies restrict profile, order, notification, product, and storage access.
+
+If Account settings says the profile settings migration is missing, the app is connected to a database where migration `20261217020000_profile_settings_and_admin_directory.sql` has not been applied. Run it in the Supabase SQL Editor, then reload the account page. The app cannot apply database migrations automatically.
