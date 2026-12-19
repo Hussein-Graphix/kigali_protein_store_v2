@@ -25,13 +25,21 @@ export default defineConfig(({ mode }) => {
 
   if (mode === 'production') {
     let isSecureUrl = false;
-    try {
-      isSecureUrl = new URL(supabaseUrl).protocol === 'https:';
-    } catch {
-      isSecureUrl = false;
+    if (supabaseUrl) {
+      try {
+        isSecureUrl = new URL(supabaseUrl).protocol === 'https:';
+      } catch {
+        isSecureUrl = false;
+      }
     }
-    if (!isSecureUrl || !supabaseKey) {
-      throw new Error('Production builds require a valid HTTPS VITE_SUPABASE_URL and public VITE_SUPABASE_ANON_KEY.');
+
+    if (supabaseUrl && !isSecureUrl) {
+      throw new Error('VITE_SUPABASE_URL must be a valid HTTPS URL in production.');
+    }
+    if (!supabaseUrl || !supabaseKey) {
+      console.warn(
+        'Supabase environment is incomplete; the production build will continue, but sign-in, saved orders, and admin data will be unavailable until VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.'
+      );
     }
   }
 

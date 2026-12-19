@@ -29,7 +29,7 @@ The production files are written to `dist/`. The public anon key is expected in 
 
 ## Production deployment
 
-1. Configure the production host with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. These values must point to the production Supabase project.
+1. Configure the production host with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. These values must point to the production Supabase project. A production build can complete without them, but sign-in, saved orders, and admin data remain unavailable until both are set. Render users should add them under **Environment → Environment Variables** and redeploy.
 2. Set the build command to `npm run build` and the publish/output directory to `dist`.
 3. Keep SPA route fallback enabled. `public/_redirects` supports Netlify and Cloudflare Pages; `vercel.json` configures Vercel rewrites.
 4. In Supabase **Authentication → URL Configuration**, set the production Site URL and add the production origin to the allowed redirect URLs.
