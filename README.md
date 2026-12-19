@@ -1,5 +1,7 @@
 # Kigali Protein Store
 
+Online store for fitness supplements in Kigali.
+
 ## Local setup
 
 Use Node.js 22.12 or newer.
