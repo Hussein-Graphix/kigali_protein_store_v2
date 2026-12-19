@@ -1,17 +1,52 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { CheckCircle, Loader2, LogOut, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import {
+  CheckCircle,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Package,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+  Upload,
+  Users,
+} from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
+import PasswordSettings from '../components/PasswordSettings';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { useProducts } from '../context/ProductContext';
-import { getProductFlavorOptions } from '../data/products';
+import { getProductFlavorOptions, type Product } from '../data/products';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const formatPrice = (price: number) =>
   `${new Intl.NumberFormat('en-RW').format(Math.round(price))} RWF`;
 
 const PRODUCTS_PER_PAGE = 10;
+
+type AdminSection = 'overview' | 'orders' | 'customers' | 'products' | 'security';
+
+const adminSections: { id: AdminSection; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'orders', label: 'Orders', icon: ShoppingBag },
+  { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'products', label: 'Products & stock', icon: Package },
+  { id: 'security', label: 'Account security', icon: ShieldCheck },
+];
+
+const initialProductDraft = {
+  name: '',
+  category: 'new' as Product['category'],
+  description: '',
+  price: '',
+  weight: 'Standard',
+  stockQuantity: '',
+  flavors: '',
+  image: '',
+};
 
 const getManagedProductImagePath = (imageUrl: string) => {
   const projectOrigin = new URL(import.meta.env.VITE_SUPABASE_URL).origin;
@@ -35,7 +70,7 @@ export default function AdminPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { orders, loading: ordersLoading, error: ordersError, approveOrder, deleteApprovedOrder } = useOrders();
-  const { products, loading: productsLoading, error: productsError, updateProduct } = useProducts();
+  const { products, loading: productsLoading, error: productsError, updateProduct, createProduct } = useProducts();
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
   const [actionWarning, setActionWarning] = useState('');
@@ -46,6 +81,10 @@ export default function AdminPage() {
   const [savingCustomerId, setSavingCustomerId] = useState<string | null>(null);
   const [newVariantDrafts, setNewVariantDrafts] = useState<Record<string, { weight: string; price: string }>>({});
   const [productPage, setProductPage] = useState(1);
+  const [activeSection, setActiveSection] = useState<AdminSection>('overview');
+  const [newProductDraft, setNewProductDraft] = useState(initialProductDraft);
+  const [newProductVariants, setNewProductVariants] = useState<{ weight: string; price: string }[]>([]);
+  const [creatingProduct, setCreatingProduct] = useState(false);
 
   useEffect(() => {
     const client = supabase;
@@ -198,6 +237,86 @@ export default function AdminPage() {
     }
   };
 
+  const handleCreateProduct = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = newProductDraft.name.trim();
+    const weight = newProductDraft.weight.trim();
+    const price = Number(newProductDraft.price);
+    const stockQuantity = Number(newProductDraft.stockQuantity);
+    const description = newProductDraft.description.trim();
+    const flavors = [...new Set(
+      newProductDraft.flavors.split(',').map((flavor) => flavor.trim()).filter(Boolean)
+    )];
+    const additionalVariants = newProductVariants
+      .map((variant) => ({ weight: variant.weight.trim(), price: variant.price.trim() }))
+      .filter((variant) => variant.weight || variant.price);
+
+    setActionError('');
+    setActionNotice('');
+    setActionWarning('');
+    if (!name) return setActionError('Product name is required.');
+    if (!weight) return setActionError('Enter the default package size.');
+    if (!newProductDraft.price.trim() || !Number.isSafeInteger(price) || price < 0) {
+      return setActionError('Enter a valid non-negative product price.');
+    }
+    if (!newProductDraft.stockQuantity.trim() || !Number.isSafeInteger(stockQuantity) || stockQuantity < 0) {
+      return setActionError('Enter a valid non-negative stock quantity.');
+    }
+    if (description.length > 1200) return setActionError('Product description must be 1,200 characters or fewer.');
+    if (flavors.length > 20) return setActionError('A product can have up to 20 flavor choices.');
+    if (additionalVariants.some((variant) => !variant.weight || !variant.price)) {
+      return setActionError('Complete both the package size and price for each additional choice.');
+    }
+    if (additionalVariants.some((variant) => !Number.isSafeInteger(Number(variant.price)) || Number(variant.price) < 0)) {
+      return setActionError('Enter valid non-negative prices for all package choices.');
+    }
+    const sizeVariants = [
+      { weight, price },
+      ...additionalVariants.map((variant) => ({ weight: variant.weight, price: Number(variant.price) })),
+    ];
+    if (sizeVariants.length > 20) return setActionError('A product can have up to 20 package choices.');
+    const normalizeWeight = (value: string) => value.toLowerCase().replace(/gr/g, 'g').replace(/\s/g, '');
+    if (new Set(sizeVariants.map((variant) => normalizeWeight(variant.weight))).size !== sizeVariants.length) {
+      return setActionError('Package sizes must be unique.');
+    }
+
+    const image = newProductDraft.image.trim() || '/images/bcaa.jpg';
+    try {
+      const imageUrl = new URL(image, window.location.origin);
+      if (imageUrl.protocol !== 'https:' && imageUrl.protocol !== 'http:') {
+        return setActionError('Product images must use an HTTP or HTTPS URL.');
+      }
+    } catch {
+      return setActionError('Enter a valid product image URL.');
+    }
+
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'product';
+    const id = `${slug}-${crypto.randomUUID().slice(0, 8)}`;
+    setCreatingProduct(true);
+    try {
+      await createProduct({
+        id,
+        name,
+        category: newProductDraft.category,
+        description,
+        image,
+        price,
+        weight,
+        stockQuantity,
+        sizeVariants,
+        flavors,
+      });
+      setActionNotice('Product created and published to the store.');
+      setNewProductDraft(initialProductDraft);
+      setNewProductVariants([]);
+      setProductPage(Math.ceil((products.length + 1) / PRODUCTS_PER_PAGE));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to create product.');
+    } finally {
+      setCreatingProduct(false);
+    }
+  };
+
   const addProductVariant = async (productId: string, variants: { weight: string; price: number }[]) => {
     const draft = newVariantDrafts[productId] || { weight: '', price: '' };
     const weight = draft.weight.trim();
@@ -291,14 +410,57 @@ export default function AdminPage() {
   const activeProductPage = Math.min(productPage, productPageCount);
   const firstProductIndex = (activeProductPage - 1) * PRODUCTS_PER_PAGE;
   const visibleProducts = products.slice(firstProductIndex, firstProductIndex + PRODUCTS_PER_PAGE);
+  const customerCount = platformUsers.filter((profile) => profile.role === 'customer').length;
+  const pendingOrderCount = orders.filter((order) => order.status === 'Pending approval').length;
 
   return (
-    <div className="min-h-screen bg-zinc-950 pt-28 pb-16">
+    <div className="min-h-screen bg-zinc-950 pt-36 pb-16 lg:pt-28">
+      <aside className="fixed inset-x-0 top-20 z-30 border-b border-zinc-800 bg-zinc-950/95 p-3 backdrop-blur lg:inset-y-20 lg:right-auto lg:w-64 lg:border-b-0 lg:border-r lg:p-5">
+        <div className="mb-8 hidden lg:block">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-orange-400">Store administration</p>
+          <p className="mt-2 text-sm text-zinc-500">Manage your storefront</p>
+        </div>
+        <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+          {adminSections.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveSection(id)}
+              aria-current={activeSection === id ? 'page' : undefined}
+              className={`flex shrink-0 items-center gap-3 rounded-sm px-3 py-2.5 text-left text-sm transition-colors lg:w-full ${
+                activeSection === id
+                  ? 'bg-orange-500/10 text-orange-300'
+                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
+              }`}
+            >
+              <Icon size={17} />
+              <span>{label}</span>
+              {id === 'orders' && pendingOrderCount > 0 && (
+                <span className="ml-auto rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {pendingOrderCount}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="mt-8 hidden border-t border-zinc-800 pt-5 lg:block">
+          <p className="truncate text-sm font-medium text-white">{user.name}</p>
+          <p className="mt-1 truncate text-xs text-zinc-500">{user.email}</p>
+          <button onClick={() => void handleLogout()} className="mt-5 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+      </aside>
+      <main className="lg:ml-64">
       <div className="max-w-7xl px-4 mx-auto sm:px-6 lg:px-8">
-        <p className="section-subtitle">Administration</p>
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-10">
-          <h1 className="heading-display text-4xl text-white">Store Management</h1>
-          <button onClick={() => void handleLogout()} className="btn-outline">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="section-subtitle">Administration</p>
+            <h1 className="heading-display text-4xl text-white">
+              {adminSections.find((section) => section.id === activeSection)?.label || 'Store Management'}
+            </h1>
+          </div>
+          <button onClick={() => void handleLogout()} className="btn-outline lg:hidden">
             <LogOut size={16} /> Sign out
           </button>
         </div>
@@ -332,9 +494,27 @@ export default function AdminPage() {
           </div>
         )}
 
-        <OrderInbox />
+        {activeSection === 'overview' && (
+          <>
+            <section aria-label="Store overview" className="mb-8 grid gap-4 sm:grid-cols-3">
+              {[
+                { label: 'Pending orders', value: ordersLoading ? '—' : pendingOrderCount },
+                { label: 'Customers', value: platformUsersLoading ? '—' : customerCount },
+                { label: 'Products', value: productsLoading ? '—' : products.length },
+              ].map((stat) => (
+                <article key={stat.label} className="card p-5">
+                  <p className="text-sm text-zinc-500">{stat.label}</p>
+                  <p className="mt-2 text-3xl font-semibold text-white">{stat.value}</p>
+                </article>
+              ))}
+            </section>
+            <OrderInbox />
+          </>
+        )}
 
-        <section className="mb-12">
+        {activeSection === 'orders' && <OrderInbox />}
+
+        <section className={activeSection === 'customers' ? 'mb-12' : 'hidden'}>
           <h2 className="text-xl font-bold text-white mb-4">Customers</h2>
           {platformUsersLoading ? (
             <div className="card p-8 text-center text-zinc-400">Loading platform users…</div>
@@ -448,7 +628,7 @@ export default function AdminPage() {
           )}
         </section>
 
-        <section className="mb-12">
+        <section className={activeSection === 'orders' ? 'mb-12' : 'hidden'}>
           <h2 className="text-xl font-bold text-white mb-4">Orders</h2>
           {ordersLoading ? (
             <div className="card p-8 text-center text-zinc-400">Loading shared orders…</div>
@@ -490,8 +670,201 @@ export default function AdminPage() {
           )}
         </section>
 
-        <section>
-          <h2 className="text-xl font-bold text-white mb-4">Products</h2>
+        <section className={activeSection === 'products' ? '' : 'hidden'}>
+          <div className="mb-8 grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.8fr)]">
+            <form onSubmit={(event) => void handleCreateProduct(event)} className="card space-y-5 p-5 sm:p-6">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-orange-400">Catalog</p>
+                <h2 className="mt-2 text-2xl font-semibold text-white">Add a product</h2>
+                <p className="mt-1 text-sm text-zinc-500">New products are saved to the shared catalog and available at checkout.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm text-zinc-300 sm:col-span-2">
+                  Product name
+                  <input
+                    required
+                    maxLength={160}
+                    value={newProductDraft.name}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, name: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Category
+                  <select
+                    value={newProductDraft.category}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, category: event.target.value as Product['category'] }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  >
+                    <option value="featured">Featured</option>
+                    <option value="whey">Whey protein</option>
+                    <option value="fat-burning">Fat burning</option>
+                    <option value="mass-gainer">Mass gainer</option>
+                    <option value="wellness">Wellness</option>
+                    <option value="new">New arrivals</option>
+                  </select>
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Stock quantity
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={newProductDraft.stockQuantity}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, stockQuantity: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Default package size
+                  <input
+                    required
+                    maxLength={40}
+                    value={newProductDraft.weight}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, weight: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Default price (RWF)
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={newProductDraft.price}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, price: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300 sm:col-span-2">
+                  Available flavors
+                  <input
+                    maxLength={500}
+                    placeholder="Chocolate, Vanilla, ..."
+                    value={newProductDraft.flavors}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, flavors: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300 sm:col-span-2">
+                  Image URL
+                  <input
+                    type="url"
+                    placeholder="Optional — upload an image after creating"
+                    value={newProductDraft.image}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, image: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300 sm:col-span-2">
+                  Description
+                  <textarea
+                    rows={3}
+                    maxLength={1200}
+                    value={newProductDraft.description}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, description: event.target.value }))}
+                    className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
+                  />
+                </label>
+              </div>
+
+              <div className="border-t border-zinc-800 pt-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-white">More package choices</h3>
+                    <p className="mt-1 text-xs text-zinc-500">Each size gets its own price.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNewProductVariants((variants) => [...variants, { weight: '', price: '' }])}
+                    className="inline-flex items-center gap-1 text-sm text-orange-400 hover:text-orange-300"
+                  >
+                    <Plus size={16} /> Add choice
+                  </button>
+                </div>
+                {newProductVariants.length > 0 && (
+                  <div className="space-y-2">
+                    {newProductVariants.map((variant, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <input
+                          aria-label={`Additional package size ${index + 1}`}
+                          placeholder="e.g. 2 kg"
+                          maxLength={40}
+                          value={variant.weight}
+                          onChange={(event) => setNewProductVariants((variants) =>
+                            variants.map((item, itemIndex) => itemIndex === index ? { ...item, weight: event.target.value } : item)
+                          )}
+                          className="min-w-0 flex-1 rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                        />
+                        <input
+                          aria-label={`Additional package price ${index + 1}`}
+                          placeholder="Price (RWF)"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={variant.price}
+                          onChange={(event) => setNewProductVariants((variants) =>
+                            variants.map((item, itemIndex) => itemIndex === index ? { ...item, price: event.target.value } : item)
+                          )}
+                          className="w-32 rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove additional package choice ${index + 1}`}
+                          onClick={() => setNewProductVariants((variants) => variants.filter((_, itemIndex) => itemIndex !== index))}
+                          className="rounded-sm p-2 text-red-400 hover:bg-zinc-900"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" disabled={creatingProduct || !isSupabaseConfigured} className="btn-primary disabled:opacity-50">
+                <Plus size={17} /> {creatingProduct ? 'Saving product…' : 'Create product'}
+              </button>
+            </form>
+
+            <aside className="card h-fit overflow-hidden xl:sticky xl:top-24">
+              <div className="border-b border-zinc-800 px-5 py-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Live preview</p>
+              </div>
+              <img
+                src={newProductDraft.image.trim() || '/images/product-placeholder.svg'}
+                alt={newProductDraft.name.trim() || 'Product preview'}
+                className="aspect-square w-full bg-zinc-900 object-cover"
+              />
+              <div className="p-5">
+                <p className="text-xs uppercase tracking-wider text-orange-400">{newProductDraft.category.replace('-', ' ')}</p>
+                <h3 className="mt-2 text-xl font-semibold text-white">{newProductDraft.name.trim() || 'Product name'}</h3>
+                <p className="mt-2 line-clamp-3 min-h-12 text-sm text-zinc-400">{newProductDraft.description || 'Product details will appear here.'}</p>
+                <p className="mt-4 text-lg font-bold text-orange-400">{formatPrice(Number(newProductDraft.price) || 0)}</p>
+                <div className="mt-4 space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-400">
+                  <p>{newProductDraft.stockQuantity || '0'} in stock</p>
+                  <ul className="space-y-1">
+                    {[
+                      { weight: newProductDraft.weight || 'Standard', price: Number(newProductDraft.price) || 0 },
+                      ...newProductVariants
+                        .filter((variant) => variant.weight.trim())
+                        .map((variant) => ({ weight: variant.weight.trim(), price: Number(variant.price) || 0 })),
+                    ].map((variant) => (
+                      <li key={variant.weight} className="flex justify-between gap-3">
+                        <span>{variant.weight}</span>
+                        <span>{formatPrice(variant.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>{newProductDraft.flavors || 'No flavor choices'}</p>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <h2 className="mb-4 text-xl font-bold text-white">Manage products</h2>
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
               {productsLoading ? (
@@ -827,7 +1200,9 @@ export default function AdminPage() {
             )}
           </div>
         </section>
+        {activeSection === 'security' && <PasswordSettings />}
       </div>
+      </main>
     </div>
   );
 }

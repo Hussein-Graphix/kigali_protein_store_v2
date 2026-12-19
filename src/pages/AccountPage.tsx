@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bell, LogIn, PackageCheck, Save, UserPlus } from 'lucide-react';
 import OrderInbox from '../components/OrderInbox';
+import PasswordField from '../components/PasswordField';
+import PasswordSettings from '../components/PasswordSettings';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -9,12 +11,25 @@ import { isSupabaseConfigured } from '../lib/supabase';
 const formatPrice = (price: number) => `${new Intl.NumberFormat('en-RW').format(Math.round(price))} RWF`;
 
 export default function AccountPage() {
-  const { user, loading: authLoading, error: authError, login, register, updateProfile, logout } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    error: authError,
+    login,
+    register,
+    requestPasswordReset,
+    updatePassword,
+    updateProfile,
+    logout,
+  } = useAuth();
   const { orders, loading: ordersLoading, error: ordersError } = useOrders();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isPasswordRecovery = searchParams.get('resetPassword') === 'true';
   const [settings, setSettings] = useState({ name: '', phoneNumber: '', location: '', emailNotifications: false });
   const [settingsSubmitting, setSettingsSubmitting] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -35,7 +50,7 @@ export default function AccountPage() {
     return <div className="min-h-screen bg-zinc-950 pt-32 text-center text-zinc-400">Loading account…</div>;
   }
 
-  if (user?.role === 'admin') return <Navigate to="/admin" replace />;
+  if (user?.role === 'admin' && !isPasswordRecovery) return <Navigate to="/admin" replace />;
 
   const customerOrders = orders.filter((order) => order.userId === user?.id);
 
@@ -48,9 +63,11 @@ export default function AccountPage() {
     setError('');
     setNotice('');
     try {
-      const result = mode === 'login'
-        ? await login(email, password)
-        : await register(String(form.get('name') || ''), email, password);
+      const result = mode === 'forgot'
+        ? await requestPasswordReset(email)
+        : mode === 'login'
+          ? await login(email, password)
+          : await register(String(form.get('name') || ''), email, password);
       if (!result.success) {
         setError(result.message || 'Please try again.');
       } else if (result.message) {
@@ -64,6 +81,63 @@ export default function AccountPage() {
       setSubmitting(false);
     }
   };
+
+  const submitPasswordReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const password = String(form.get('password') || '');
+    const confirmation = String(form.get('confirmation') || '');
+    setResetError('');
+    setNotice('');
+    if (password !== confirmation) {
+      setResetError('The new passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await updatePassword(password);
+      if (!result.success) {
+        setResetError(result.message || 'Unable to reset your password.');
+        return;
+      }
+      setSearchParams({}, { replace: true });
+      setMode('login');
+      setNotice('Your password has been reset.');
+    } catch (resetSubmitError) {
+      setResetError(resetSubmitError instanceof Error ? resetSubmitError.message : 'Unable to reset your password.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (isPasswordRecovery) {
+    return (
+      <div className="min-h-screen bg-zinc-950 pt-28 pb-16">
+        <div className="max-w-md px-4 mx-auto sm:px-6">
+          <div className="p-6 card sm:p-8">
+            <p className="section-subtitle">Account recovery</p>
+            <h1 className="mt-2 text-3xl text-white heading-display">Choose a new password</h1>
+            <p className="mt-3 text-sm text-zinc-400">Set a new password for your customer or admin account.</p>
+            <form onSubmit={(event) => void submitPasswordReset(event)} className="mt-6 space-y-4">
+              <label className="block text-sm text-zinc-300">
+                New password
+                <PasswordField required minLength={6} name="password" autoComplete="new-password" className="mt-1" />
+              </label>
+              <label className="block text-sm text-zinc-300">
+                Confirm new password
+                <PasswordField required minLength={6} name="confirmation" autoComplete="new-password" className="mt-1" />
+              </label>
+              {resetError && <p role="alert" className="text-sm text-red-400">{resetError}</p>}
+              <button disabled={submitting} className="w-full btn-primary justify-center disabled:opacity-60">
+                {submitting ? 'Updating…' : 'Reset password'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (user) {
     const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
@@ -180,6 +254,10 @@ export default function AccountPage() {
             )}
           </section>
 
+          <div className="mb-10">
+            <PasswordSettings />
+          </div>
+
           <OrderInbox />
 
           {ordersLoading ? (
@@ -229,8 +307,13 @@ export default function AccountPage() {
       <div className="max-w-md px-4 mx-auto sm:px-6">
         <div className="p-6 card sm:p-8">
           <p className="section-subtitle">Customer account</p>
-          <h1 className="mt-2 text-3xl text-white heading-display">{mode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
-          <p className="mt-3 text-sm text-zinc-400">Sign in to submit and track your orders.</p>
+          <h1 className="mt-2 text-3xl text-white heading-display">
+            {mode === 'login' ? 'Welcome back' : mode === 'register' ? 'Create your account' : 'Reset your password'}
+          </h1>
+          <p className="mt-3 text-sm text-zinc-400">
+            {mode === 'forgot' ? 'We will email you a secure password reset link.' : 'Sign in to submit and track your orders.'}
+          </p>
+          {authError && <p role="alert" className="mt-4 text-sm text-red-400">{authError}</p>}
           {authError && <p role="alert" className="mt-4 text-sm text-red-400">{authError}</p>}
           {!isSupabaseConfigured && (
             <p role="alert" className="mt-4 text-sm text-orange-300">
@@ -240,16 +323,37 @@ export default function AccountPage() {
           <form onSubmit={submit} className="mt-6 space-y-4">
             {mode === 'register' && <label className="block text-sm text-zinc-300">Full name<input required name="name" className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm" /></label>}
             <label className="block text-sm text-zinc-300">Email<input required type="email" name="email" className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm" /></label>
-            <label className="block text-sm text-zinc-300">Password<input required minLength={6} type="password" name="password" className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm" /></label>
+            {mode !== 'forgot' && (
+              <label className="block text-sm text-zinc-300">
+                Password
+                <PasswordField required minLength={6} name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} className="mt-1" />
+              </label>
+            )}
             {error && <p className="text-sm text-red-400">{error}</p>}
             {notice && <p role="status" className="text-sm text-green-400">{notice}</p>}
             <button disabled={submitting} className="w-full btn-primary justify-center disabled:opacity-60">
-              {mode === 'login' ? <LogIn size={17} /> : <UserPlus size={17} />}
-              {submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              {mode === 'login' ? <LogIn size={17} /> : mode === 'register' ? <UserPlus size={17} /> : null}
+              {submitting ? 'Please wait…' : mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Send reset link'}
             </button>
           </form>
-          <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }} className="w-full mt-5 text-sm text-orange-500 hover:text-orange-400">
-            {mode === 'login' ? 'New here? Create an account' : 'Already have an account? Sign in'}
+          {mode === 'login' && (
+            <button onClick={() => { setMode('forgot'); setError(''); setNotice(''); }} className="w-full mt-4 text-sm text-zinc-400 hover:text-white">
+              Forgot password?
+            </button>
+          )}
+          <button
+            onClick={() => {
+              setMode(mode === 'login' ? 'register' : 'login');
+              setError('');
+              setNotice('');
+            }}
+            className="w-full mt-5 text-sm text-orange-500 hover:text-orange-400"
+          >
+            {mode === 'register'
+              ? 'Already have an account? Sign in'
+              : mode === 'forgot'
+                ? 'Back to sign in'
+                : 'New here? Create an account'}
           </button>
         </div>
       </div>

@@ -57,6 +57,8 @@ interface AuthContextValue {
   error: string | null;
   login: (email: string, password: string) => Promise<AuthResult>;
   register: (name: string, email: string, password: string) => Promise<AuthResult>;
+  requestPasswordReset: (email: string) => Promise<AuthResult>;
+  updatePassword: (password: string, currentPassword?: string) => Promise<AuthResult>;
   updateProfile: (settings: ProfileSettings) => Promise<AuthResult>;
   logout: () => Promise<AuthResult>;
 }
@@ -249,6 +251,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const requestPasswordReset = async (email: string): Promise<AuthResult> => {
+    if (!supabase) {
+      return { success: false, message: 'Password recovery is unavailable until Supabase is configured.' };
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return { success: false, message: 'Enter the email address for your account.' };
+
+    const redirectTo = new URL('/account?resetPassword=true', window.location.origin).toString();
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, { redirectTo });
+    if (error) return { success: false, message: error.message };
+    return { success: true, message: 'If an account exists for that email, a password reset link is on its way.' };
+  };
+
+  const updatePassword = async (password: string, currentPassword?: string): Promise<AuthResult> => {
+    if (!supabase) {
+      return { success: false, message: 'Password updates are unavailable until Supabase is configured.' };
+    }
+    if (password.length < 6) return { success: false, message: 'Password must contain at least 6 characters.' };
+
+    if (currentPassword) {
+      if (!user?.email) return { success: false, message: 'Sign in again before changing your password.' };
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (error) return { success: false, message: `Current password is incorrect: ${error.message}` };
+      if (data.user?.id !== user.id) {
+        return { success: false, message: 'The current password did not authenticate this account.' };
+      }
+    }
+
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { success: false, message: error.message };
+    setErrorMessage(null);
+    return { success: true };
+  };
+
   const updateProfile = async (settings: ProfileSettings): Promise<AuthResult> => {
     if (!supabase || !user) {
       return { success: false, message: 'Sign in before updating your account settings.' };
@@ -318,7 +358,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, error: errorMessage, login, register, updateProfile, logout }}
+      value={{
+        user,
+        loading,
+        error: errorMessage,
+        login,
+        register,
+        requestPasswordReset,
+        updatePassword,
+        updateProfile,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

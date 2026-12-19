@@ -14,6 +14,7 @@ Supabase provides shared authentication, product and stock updates, product imag
    - `migrations/20261219000000_admin_order_cleanup.sql`
    - `migrations/20261219010000_admin_customer_management.sql`
    - `migrations/20261219020000_product_catalog_management.sql`
+   - `migrations/20261219030000_admin_product_creation.sql`
 
 3. In Supabase **Project Settings → API**, copy the project URL and the public anon/publishable key to a local `.env` file:
 
@@ -23,8 +24,9 @@ Supabase provides shared authentication, product and stock updates, product imag
    ```
 
 4. Restart the Vite dev server (and configure the same public environment variables in the production host).
-5. In **Authentication → Users**, create the admin account with the email/password you choose. Do not put an admin password in source code or a client-side environment variable.
-6. In the SQL Editor, grant that account admin access by replacing the email below:
+5. In **Authentication → URL Configuration**, add the app's `/account?resetPassword=true` URL to the redirect allow list for local development and production. Password recovery links return to this page.
+6. In **Authentication → Users**, create the admin account with the email/password you choose. Do not put an admin password in source code or a client-side environment variable.
+7. In the SQL Editor, grant that account admin access by replacing the email below:
 
    ```sql
    update public.profiles
@@ -34,7 +36,7 @@ Supabase provides shared authentication, product and stock updates, product imag
 
    Confirm the statement updated exactly one profile. Customer registrations are assigned the `customer` role by the database trigger and cannot promote themselves.
 
-7. To enable email alerts with [Resend](https://resend.com/):
+8. To enable email alerts with [Resend](https://resend.com/):
 
    - In Resend, create an API key with permission to send email and verify a domain you control. Complete the DNS verification Resend provides. A Resend test-domain sender can only deliver to permitted/verified recipients; use your verified store domain for customer notifications.
    - Install and authenticate the [Supabase CLI](https://supabase.com/docs/guides/cli), then from this project directory link the intended Supabase project. Get its project reference from **Supabase Dashboard → Project Settings → General**:
@@ -59,7 +61,9 @@ Supabase provides shared authentication, product and stock updates, product imag
 
 Orders must be placed while signed in so the customer's account can receive approval notifications. New orders appear in each admin's app inbox and send an email to admin profiles. When an admin confirms an order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**. Customers can update their name, phone number, and delivery location there; saved phone numbers and locations prefill checkout.
 
-Admins can review customer order histories and manage customer names, phone numbers, delivery locations, and email notification preferences from the admin panel. Customer changes are saved through an admin-only database function. Admins can update shared stock, product names, prices, package choices, and flavors, mark items out of stock, remove products from the storefront, restore them, upload/replace product images, and sign out from the admin panel. Product availability and options are checked at checkout; tracked inventory is deducted when an order is approved, and insufficient stock prevents approval. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update only their own contact preferences and lets admins read the user directory.
+Admins can review customer order histories and manage customer names, phone numbers, delivery locations, and email notification preferences from the admin panel. Customer changes are saved through an admin-only database function. Admins can create products, update shared stock, product names, prices, package choices, and flavors, mark items out of stock, remove products from the storefront, restore them, upload/replace product images, and sign out from the admin panel. Product availability and options are checked at checkout; tracked inventory is deducted when an order is approved, and insufficient stock prevents approval. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update only their own contact preferences and lets admins read the user directory. The latest migration adds catalog fields for products created in the admin panel.
+
+Customers and admins can request a password reset from the account sign-in page and update their password after signing in from their account settings or the admin security panel. Configure the reset redirect URL above before using email recovery.
 
 Never use a Supabase service-role/secret key in this frontend. Row-level security policies restrict profile, order, notification, product, and storage access.
 
