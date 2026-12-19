@@ -6,7 +6,7 @@ export interface Product {
   originalPrice?: number;
   rating: number;
   reviewCount: number;
-  category: 'featured' | 'whey' | 'fat-burning' | 'mass-gainer' | 'wellness' | 'new';
+  category: string;
   image: string;
   description: string;
   benefits: string[];
@@ -20,6 +20,20 @@ export interface Product {
   weight: number | string;
   sizeVariants?: { weight: string; price: number }[];
 }
+
+export interface ProductCategory {
+  id: string;
+  name: string;
+}
+
+export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
+  { id: 'featured', name: 'Featured' },
+  { id: 'whey', name: 'Whey' },
+  { id: 'fat-burning', name: 'Fat Burners' },
+  { id: 'mass-gainer', name: 'Mass Gainers' },
+  { id: 'wellness', name: 'Wellness' },
+  { id: 'new', name: 'New Arrivals' },
+];
 
 export const DEFAULT_PRODUCT_FLAVORS = ['Chocolate', 'Vanilla', 'Strawberry', 'Cookies & Cream'];
 

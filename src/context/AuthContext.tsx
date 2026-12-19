@@ -12,6 +12,9 @@ export interface User {
   emailNotifications: boolean;
   profileSettingsAvailable: boolean;
   locationAvailable: boolean;
+  avatarPath: string | null;
+  avatarUrl: string | null;
+  avatarAvailable: boolean;
 }
 
 interface AuthResult {
@@ -51,6 +54,16 @@ const isMissingProfileSettingsSchema = (error: { code?: string; message: string 
   );
 };
 
+const isMissingAvatarSchema = (error: { code?: string; message: string }) => {
+  const message = error.message.toLowerCase();
+  return message.includes('avatar_path') && (
+    error.code === '42703'
+    || error.code === 'PGRST204'
+    || message.includes('does not exist')
+    || message.includes('schema cache')
+  );
+};
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
@@ -60,6 +73,7 @@ interface AuthContextValue {
   requestPasswordReset: (email: string) => Promise<AuthResult>;
   updatePassword: (password: string, currentPassword?: string) => Promise<AuthResult>;
   updateProfile: (settings: ProfileSettings) => Promise<AuthResult>;
+  updateAvatar: (avatarPath: string | null) => Promise<AuthResult>;
   logout: () => Promise<AuthResult>;
 }
 
@@ -105,6 +119,16 @@ const getProfile = async (authUser: SupabaseUser): Promise<User> => {
     }
   }
 
+  const { data: avatarData, error: avatarError } = await supabase
+    .from('profiles')
+    .select('avatar_path')
+    .eq('id', authUser.id)
+    .single();
+  if (avatarError && !isMissingAvatarSchema(avatarError)) {
+    throw new Error(`Could not load your profile picture: ${avatarError.message}`);
+  }
+  const avatarPath = avatarData?.avatar_path || null;
+
   return {
     id: data.id,
     name: data.full_name,
@@ -115,6 +139,9 @@ const getProfile = async (authUser: SupabaseUser): Promise<User> => {
     emailNotifications: settings?.email_notifications || false,
     profileSettingsAvailable: !settingsError,
     locationAvailable,
+    avatarPath,
+    avatarUrl: avatarPath ? supabase.storage.from('profile-avatars').getPublicUrl(avatarPath).data.publicUrl : null,
+    avatarAvailable: !avatarError,
   };
 };
 
@@ -289,6 +316,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { success: true };
   };
 
+  const updateAvatar = async (avatarPath: string | null): Promise<AuthResult> => {
+    if (!supabase || !user) {
+      return { success: false, message: 'Sign in before updating your profile picture.' };
+    }
+    if (!user.avatarAvailable) {
+      return { success: false, message: 'Profile pictures are unavailable until the latest Supabase migration is applied.' };
+    }
+    if (avatarPath && (
+      !avatarPath.startsWith(`${user.id}/`)
+      || avatarPath.length > 160
+      || avatarPath.includes('..')
+    )) {
+      return { success: false, message: 'The profile picture path is invalid.' };
+    }
+
+    const { error } = await supabase.rpc('update_my_avatar', { p_avatar_path: avatarPath });
+    if (error) return { success: false, message: `Could not save your profile picture: ${error.message}` };
+
+    setUser({
+      ...user,
+      avatarPath,
+      avatarUrl: avatarPath
+        ? supabase.storage.from('profile-avatars').getPublicUrl(avatarPath).data.publicUrl
+        : null,
+    });
+    setErrorMessage(null);
+    return { success: true };
+  };
+
   const updateProfile = async (settings: ProfileSettings): Promise<AuthResult> => {
     if (!supabase || !user) {
       return { success: false, message: 'Sign in before updating your account settings.' };
@@ -338,6 +394,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       emailNotifications: data.email_notifications,
       profileSettingsAvailable: true,
       locationAvailable: user.locationAvailable,
+      avatarPath: user.avatarPath,
+      avatarUrl: user.avatarUrl,
+      avatarAvailable: user.avatarAvailable,
     });
     setErrorMessage(null);
     return { success: true };
@@ -367,6 +426,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestPasswordReset,
         updatePassword,
         updateProfile,
+        updateAvatar,
         logout,
       }}
     >

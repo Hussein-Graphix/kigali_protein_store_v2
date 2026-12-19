@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { products as catalogProducts, type Product } from '../data/products';
+import {
+  DEFAULT_PRODUCT_CATEGORIES,
+  products as catalogProducts,
+  type Product,
+  type ProductCategory,
+} from '../data/products';
 import { supabase } from '../lib/supabase';
 
 type ProductUpdate = Partial<Pick<
@@ -25,8 +30,13 @@ interface ProductOverrideRow {
   is_deleted: boolean;
   image_url: string | null;
   short_name: string | null;
-  product_category: Product['category'] | null;
+  product_category: string | null;
   product_description: string | null;
+}
+
+interface ProductCategoryRow {
+  id: string;
+  name: string;
 }
 
 export interface NewProduct {
@@ -44,10 +54,12 @@ export interface NewProduct {
 
 interface ProductContextValue {
   products: Product[];
+  categories: ProductCategory[];
   loading: boolean;
   error: string | null;
   updateProduct: (productId: string, update: ProductUpdate) => Promise<void>;
   createProduct: (product: NewProduct) => Promise<void>;
+  createCategory: (name: string) => Promise<ProductCategory>;
 }
 
 const ProductContext = createContext<ProductContextValue | null>(null);
@@ -73,6 +85,7 @@ const getErrorMessage = (error: unknown) =>
 
 export function ProductProvider({ children }: { children: React.ReactNode }) {
   const [updates, setUpdates] = useState<Record<string, ProductUpdate>>({});
+  const [categories, setCategories] = useState<ProductCategory[]>(DEFAULT_PRODUCT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -85,14 +98,23 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
 
     let active = true;
     const loadOverrides = async () => {
-      const { data, error } = await client.from('product_overrides').select('*');
-      if (error) throw new Error(`Could not load shared product updates: ${error.message}`);
+      const [overridesResult, categoriesResult] = await Promise.all([
+        client.from('product_overrides').select('*'),
+        client.from('product_categories').select('id, name').order('name'),
+      ]);
+      if (overridesResult.error) throw new Error(`Could not load shared product updates: ${overridesResult.error.message}`);
+      if (categoriesResult.error) throw new Error(`Could not load product categories: ${categoriesResult.error.message}`);
 
       const nextUpdates = Object.fromEntries(
-        (data as ProductOverrideRow[]).map((row) => [row.id, toProductUpdate(row)])
+        (overridesResult.data as ProductOverrideRow[]).map((row) => [row.id, toProductUpdate(row)])
       );
+      const categoryMap = new Map(DEFAULT_PRODUCT_CATEGORIES.map((category) => [category.id, category]));
+      (categoriesResult.data as ProductCategoryRow[]).forEach((category) => {
+        categoryMap.set(category.id, category);
+      });
       if (active) {
         setUpdates(nextUpdates);
+        setCategories([...categoryMap.values()]);
         setErrorMessage(null);
       }
     };
@@ -120,6 +142,18 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
 
         const row = payload.new as ProductOverrideRow;
         setUpdates((current) => ({ ...current, [row.id]: toProductUpdate(row) }));
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_categories' }, (payload) => {
+        if (!active) return;
+        if (payload.eventType === 'DELETE') {
+          setCategories((current) => current.filter((category) => category.id !== String(payload.old.id)));
+          return;
+        }
+        const category = payload.new as ProductCategoryRow;
+        setCategories((current) => [
+          ...current.filter((item) => item.id !== category.id),
+          { id: category.id, name: category.name },
+        ]);
       })
       .subscribe((status) => {
         if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
@@ -208,6 +242,7 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
       is_deleted?: boolean;
       image_url?: string | null;
       short_name?: string;
+      product_category?: string;
     } = { updated_at: updatedAt };
     if ('name' in update) {
       payload.product_name = update.name || '';
@@ -222,6 +257,7 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     if ('flavors' in update) payload.flavors = update.flavors ?? null;
     if ('isDeleted' in update) payload.is_deleted = update.isDeleted;
     if ('image' in update) payload.image_url = update.image ?? null;
+    if ('category' in update && update.category) payload.product_category = update.category;
 
     const { data, error } = await supabase
       .from('product_overrides')
@@ -269,8 +305,51 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     setErrorMessage(null);
   };
 
+  const createCategory = async (name: string): Promise<ProductCategory> => {
+    if (!supabase) {
+      throw new Error('Global category management is unavailable until Supabase is configured.');
+    }
+
+    const trimmedName = name.trim().replace(/\s+/g, ' ');
+    if (!trimmedName) throw new Error('Enter a category name.');
+    if (trimmedName.length > 60) throw new Error('Category names must be 60 characters or fewer.');
+    const id = trimmedName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 64)
+      .replace(/-$/g, '');
+    if (!id) throw new Error('Use letters or numbers in the category name.');
+
+    const existing = categories.find((category) =>
+      category.id === id || category.name.toLocaleLowerCase() === trimmedName.toLocaleLowerCase()
+    );
+    if (existing) return existing;
+
+    const { data, error } = await supabase
+      .from('product_categories')
+      .insert({ id, name: trimmedName })
+      .select('id, name')
+      .single();
+    if (error) {
+      if (error.code === '23505') throw new Error('A category with this name already exists.');
+      throw new Error(`Could not save product category: ${error.message}`);
+    }
+    if (!data) throw new Error('The server did not return the saved product category.');
+
+    const category = data as ProductCategoryRow;
+    setCategories((current) => [
+      ...current.filter((item) => item.id !== category.id),
+      { id: category.id, name: category.name },
+    ]);
+    setErrorMessage(null);
+    return category;
+  };
+
   return (
-    <ProductContext.Provider value={{ products, loading, error: errorMessage, updateProduct, createProduct }}>
+    <ProductContext.Provider value={{ products, categories, loading, error: errorMessage, updateProduct, createProduct, createCategory }}>
       {children}
     </ProductContext.Provider>
   );

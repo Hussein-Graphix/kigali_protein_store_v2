@@ -79,7 +79,15 @@ export default function Navbar() {
                   {user.name.trim().split(/\s+/)[0] || user.email.split('@')[0]}
                 </span>
               )}
-              <User size={21} />
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt=""
+                  className="h-8 w-8 rounded-full border border-zinc-700 object-cover"
+                />
+              ) : (
+                <User size={21} />
+              )}
               {unreadNotifications > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">
                   {unreadNotifications > 99 ? '99+' : unreadNotifications}

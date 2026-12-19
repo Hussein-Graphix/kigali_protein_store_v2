@@ -4,16 +4,6 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useProducts } from '../context/ProductContext';
 import ProductCard from '../components/ProductCard';
 
-const categories = [
-  { value: 'all', label: 'All Products' },
-  { value: 'whey', label: 'Whey'},
-  { value: 'featured', label: 'Featured' },
-  { value: 'mass-gainer', label: 'Mass Gainers' },
-  { value: 'fat-burning', label: 'Fat Burners' },
-  { value: 'wellness', label: 'Wellness' },
-  { value: 'new', label: 'New Arrivals' },
-];
-
 const sortOptions = [
   { value: 'default', label: 'Default' },
   { value: 'price-asc', label: 'Price: Low to High' },
@@ -25,7 +15,7 @@ const sortOptions = [
 const PRODUCTS_PER_PAGE = 12;
 
 export default function ProductsPage() {
-  const { products } = useProducts();
+  const { products, categories } = useProducts();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('default');
@@ -34,6 +24,10 @@ export default function ProductsPage() {
   const productGridRef = useRef<HTMLDivElement>(null);
 
   const categoryParam = searchParams.get('category') || 'all';
+  const categoryOptions = [
+    { value: 'all', label: 'All Products' },
+    ...categories.map((category) => ({ value: category.id, label: category.name })),
+  ];
 
   const setCategory = (cat: string) => {
     setPage(1);
@@ -143,7 +137,7 @@ export default function ProductsPage() {
         </div>
 
         <div className="flex-wrap gap-2 mb-8 flex">
-          {categories.map((cat) => (
+          {categoryOptions.map((cat) => (
             <button
               key={cat.value}
               onClick={() => setCategory(cat.value)}

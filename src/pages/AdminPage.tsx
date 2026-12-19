@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  MessageCircle,
   Package,
   Plus,
   RotateCcw,
@@ -17,6 +18,8 @@ import {
 import OrderInbox from '../components/OrderInbox';
 import OrderItemsReview from '../components/OrderItemsReview';
 import PasswordSettings from '../components/PasswordSettings';
+import ProfilePictureSettings from '../components/ProfilePictureSettings';
+import SupportInbox from '../components/SupportInbox';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { useProducts } from '../context/ProductContext';
@@ -44,13 +47,14 @@ interface SalesPeriod {
 
 const PRODUCTS_PER_PAGE = 10;
 
-type AdminSection = 'overview' | 'orders' | 'customers' | 'products' | 'security';
+type AdminSection = 'overview' | 'orders' | 'customers' | 'products' | 'messages' | 'security';
 
 const adminSections: { id: AdminSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'products', label: 'Products & stock', icon: Package },
+  { id: 'messages', label: 'Customer messages', icon: MessageCircle },
   { id: 'security', label: 'Account security', icon: ShieldCheck },
 ];
 
@@ -87,7 +91,15 @@ export default function AdminPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { orders, loading: ordersLoading, error: ordersError, approveOrder, deleteApprovedOrder } = useOrders();
-  const { products, loading: productsLoading, error: productsError, updateProduct, createProduct } = useProducts();
+  const {
+    products,
+    categories,
+    loading: productsLoading,
+    error: productsError,
+    updateProduct,
+    createProduct,
+    createCategory,
+  } = useProducts();
   const [actionError, setActionError] = useState('');
   const [actionNotice, setActionNotice] = useState('');
   const [actionWarning, setActionWarning] = useState('');
@@ -103,6 +115,8 @@ export default function AdminPage() {
   const [newProductDraft, setNewProductDraft] = useState(initialProductDraft);
   const [newProductVariants, setNewProductVariants] = useState<{ weight: string; price: string }[]>([]);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [insightEndDate, setInsightEndDate] = useState(() => {
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -344,6 +358,37 @@ export default function AdminPage() {
       setActionError(error instanceof Error ? error.message : 'Unable to create product.');
     } finally {
       setCreatingProduct(false);
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    setActionError('');
+    setActionNotice('');
+    setCreatingCategory(true);
+    try {
+      const category = await createCategory(newCategoryName);
+      setNewProductDraft((draft) => ({ ...draft, category: category.id }));
+      setNewCategoryName('');
+      setActionNotice(`Category "${category.name}" is ready to use.`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to create product category.');
+    } finally {
+      setCreatingCategory(false);
+    }
+  };
+
+  const handleCreateStockCategory = async () => {
+    setActionError('');
+    setActionNotice('');
+    setCreatingCategory(true);
+    try {
+      const category = await createCategory(newCategoryName);
+      setNewCategoryName('');
+      setActionNotice(`Category "${category.name}" is ready for stock updates.`);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to create product category.');
+    } finally {
+      setCreatingCategory(false);
     }
   };
 
@@ -717,6 +762,8 @@ export default function AdminPage() {
           />
         )}
 
+        {activeSection === 'messages' && <SupportInbox />}
+
         <section className={activeSection === 'customers' ? 'mb-12' : 'hidden'}>
           <h2 className="text-xl font-bold text-white mb-4">Customers</h2>
           {platformUsersLoading ? (
@@ -899,21 +946,17 @@ export default function AdminPage() {
                     className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
                   />
                 </label>
-                <label className="block text-sm text-zinc-300">
-                  Category
+                <div className="block text-sm text-zinc-300">
+                  <label htmlFor="new-product-category">Category</label>
                   <select
+                    id="new-product-category"
                     value={newProductDraft.category}
-                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, category: event.target.value as Product['category'] }))}
+                    onChange={(event) => setNewProductDraft((draft) => ({ ...draft, category: event.target.value }))}
                     className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
                   >
-                    <option value="featured">Featured</option>
-                    <option value="whey">Whey protein</option>
-                    <option value="fat-burning">Fat burning</option>
-                    <option value="mass-gainer">Mass gainer</option>
-                    <option value="wellness">Wellness</option>
-                    <option value="new">New arrivals</option>
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                   </select>
-                </label>
+                </div>
                 <label className="block text-sm text-zinc-300">
                   Stock quantity
                   <input
@@ -978,6 +1021,31 @@ export default function AdminPage() {
                     className="mt-1 w-full rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-white"
                   />
                 </label>
+              </div>
+
+              <div className="rounded-sm border border-zinc-800 bg-zinc-900/50 p-4">
+                <label htmlFor="new-category-name" className="block text-xs font-semibold text-zinc-300">
+                  Add a category
+                </label>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="new-category-name"
+                    maxLength={60}
+                    value={newCategoryName}
+                    onChange={(event) => setNewCategoryName(event.target.value)}
+                    placeholder="e.g. Vitamins"
+                    className="min-w-0 flex-1 rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingCategory || !newCategoryName.trim() || !isSupabaseConfigured}
+                    onClick={() => void handleCreateCategory()}
+                    className="btn-outline px-3 py-2 text-xs disabled:opacity-50"
+                  >
+                    {creatingCategory ? 'Adding…' : 'Add category'}
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-zinc-500">The new category will be saved and selected for this product.</p>
               </div>
 
               <div className="border-t border-zinc-800 pt-4">
@@ -1049,7 +1117,9 @@ export default function AdminPage() {
                 className="aspect-square w-full bg-zinc-900 object-cover"
               />
               <div className="p-5">
-                <p className="text-xs uppercase tracking-wider text-orange-400">{newProductDraft.category.replace('-', ' ')}</p>
+                <p className="text-xs uppercase tracking-wider text-orange-400">
+                  {categories.find((category) => category.id === newProductDraft.category)?.name || newProductDraft.category.replace('-', ' ')}
+                </p>
                 <h3 className="mt-2 text-xl font-semibold text-white">{newProductDraft.name.trim() || 'Product name'}</h3>
                 <p className="mt-2 line-clamp-3 min-h-12 text-sm text-zinc-400">{newProductDraft.description || 'Product details will appear here.'}</p>
                 <p className="mt-4 text-lg font-bold text-orange-400">{formatPrice(Number(newProductDraft.price) || 0)}</p>
@@ -1074,7 +1144,32 @@ export default function AdminPage() {
             </aside>
           </div>
 
-          <h2 className="mb-4 text-xl font-bold text-white">Manage products</h2>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold text-white">Manage products</h2>
+              <p className="mt-1 text-sm text-zinc-500">Update stock, category, price, flavors, and product details.</p>
+            </div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-xs text-zinc-400">
+                Add a category for stock
+                <input
+                  maxLength={60}
+                  value={newCategoryName}
+                  onChange={(event) => setNewCategoryName(event.target.value)}
+                  placeholder="e.g. Creatine"
+                  className="mt-1 block w-48 rounded-sm border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={creatingCategory || !newCategoryName.trim() || !isSupabaseConfigured}
+                onClick={() => void handleCreateStockCategory()}
+                className="btn-outline px-3 py-2 text-xs disabled:opacity-50"
+              >
+                {creatingCategory ? 'Adding…' : 'Add category'}
+              </button>
+            </div>
+          </div>
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
               {productsLoading ? (
@@ -1084,6 +1179,7 @@ export default function AdminPage() {
                   <thead className="text-zinc-500 text-xs uppercase border-b border-zinc-800">
                     <tr>
                       <th className="text-left p-4">Product</th>
+                      <th className="text-left p-4">Category</th>
                       <th className="text-left p-4">Base price</th>
                       <th className="text-left p-4">Choices and prices</th>
                       <th className="text-left p-4">Available flavors</th>
@@ -1116,6 +1212,21 @@ export default function AdminPage() {
                             className="w-full px-2 py-2 bg-zinc-800 border border-zinc-700 rounded-sm text-white"
                           />
                           {product.isDeleted && <span className="mt-1 block text-xs text-red-400">Removed from store</span>}
+                        </td>
+                        <td className="p-4 min-w-40">
+                          <select
+                            value={product.category}
+                            aria-label={`${product.name} category`}
+                            onChange={(event) => void saveProduct(product.id, { category: event.target.value })}
+                            className="w-full rounded-sm border border-zinc-700 bg-zinc-800 px-2 py-2 text-white"
+                          >
+                            {!categories.some((category) => category.id === product.category) && (
+                              <option value={product.category}>{product.category}</option>
+                            )}
+                            {categories.map((category) => (
+                              <option key={category.id} value={category.id}>{category.name}</option>
+                            ))}
+                          </select>
                         </td>
                         <td className="p-4">
                           <input
@@ -1410,7 +1521,12 @@ export default function AdminPage() {
             )}
           </div>
         </section>
-        {activeSection === 'security' && <PasswordSettings />}
+        {activeSection === 'security' && (
+          <div className="space-y-6">
+            <ProfilePictureSettings />
+            <PasswordSettings />
+          </div>
+        )}
       </div>
       </main>
     </div>

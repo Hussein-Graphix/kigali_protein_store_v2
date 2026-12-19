@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  MessageCircle,
   Package,
   PackageCheck,
   Save,
@@ -16,18 +17,21 @@ import OrderInbox from '../components/OrderInbox';
 import OrderItemsReview from '../components/OrderItemsReview';
 import PasswordField from '../components/PasswordField';
 import PasswordSettings from '../components/PasswordSettings';
+import ProfilePictureSettings from '../components/ProfilePictureSettings';
+import SupportInbox from '../components/SupportInbox';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 const formatPrice = (price: number) => `${new Intl.NumberFormat('en-RW').format(Math.round(price))} RWF`;
 
-type CustomerSection = 'overview' | 'orders' | 'inbox' | 'account' | 'security';
+type CustomerSection = 'overview' | 'orders' | 'inbox' | 'messages' | 'account' | 'security';
 
 const customerSections: { id: CustomerSection; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'orders', label: 'My orders', icon: Package },
   { id: 'inbox', label: 'Inbox', icon: Bell },
+  { id: 'messages', label: 'Store messages', icon: MessageCircle },
   { id: 'account', label: 'Account details', icon: UserRound },
   { id: 'security', label: 'Security', icon: ShieldCheck },
 ];
@@ -248,7 +252,7 @@ export default function AccountPage() {
               {[
                 { label: 'Total orders', value: ordersLoading ? '—' : customerOrders.length },
                 { label: 'Awaiting approval', value: ordersLoading ? '—' : pendingOrderCount },
-                { label: 'Unread messages', value: ordersLoading ? '—' : unreadCount },
+                { label: 'Unread order updates', value: ordersLoading ? '—' : unreadCount },
               ].map((stat) => (
                 <article key={stat.label} className="card p-5">
                   <p className="text-sm text-zinc-500">{stat.label}</p>
@@ -341,9 +345,14 @@ export default function AccountPage() {
             )}
           </section>
 
+          <div className={`mb-10 ${activeSection === 'account' ? '' : 'hidden'}`}>
+            <ProfilePictureSettings />
+          </div>
+
           {activeSection === 'security' && <PasswordSettings />}
 
           {activeSection === 'inbox' && <OrderInbox />}
+          {activeSection === 'messages' && <SupportInbox />}
 
           <section className={activeSection === 'orders' ? '' : 'hidden'}>
           {ordersLoading ? (
