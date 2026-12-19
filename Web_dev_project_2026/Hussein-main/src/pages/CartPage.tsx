@@ -27,6 +27,7 @@ export default function CartPage() {
         ...current,
         name: current.name || user.name,
         phone: current.phone || user.phoneNumber,
+        address: current.address || user.location,
       }));
     }
   }, [user]);

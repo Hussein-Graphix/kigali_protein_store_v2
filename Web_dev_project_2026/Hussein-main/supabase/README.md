@@ -41,10 +41,12 @@ Supabase provides shared authentication, product and stock updates, product imag
 
    Run these commands from the linked Supabase project. Do not commit the Resend key or put it in `VITE_*` variables. The Supabase Edge Function runtime supplies the project credentials it needs; the service-role key must never be exposed to the browser.
 
-Orders must be placed while signed in so the customer's account can receive approval notifications. New orders appear in each admin's app inbox and send an email to admin profiles. When an admin confirms an order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**. Customers can update their name and phone number there, and saved phone numbers prefill checkout.
+Orders must be placed while signed in so the customer's account can receive approval notifications. New orders appear in each admin's app inbox and send an email to admin profiles. When an admin confirms an order in the app, the customer's in-app inbox is always updated; an approval email is sent only if the customer opted in under **Account settings**. Customers can update their name, phone number, and delivery location there; saved phone numbers and locations prefill checkout.
 
 Admins can review platform users, their order history, and contact details in the admin panel; they can also update shared stock and product details and upload/replace product images. The second migration creates the public-read `product-assets` bucket and restricts uploads, replacements, and deletion to admins. The third migration allows users to update only their own contact preferences and lets admins read the user directory.
 
 Never use a Supabase service-role/secret key in this frontend. Row-level security policies restrict profile, order, notification, product, and storage access.
 
 If Account settings says the profile settings migration is missing, the app is connected to a database where migration `20261217020000_profile_settings_and_admin_directory.sql` has not been applied. Run it in the Supabase SQL Editor, then reload the account page. The app cannot apply database migrations automatically.
+
+If only the delivery location field is unavailable, apply `migrations/20261217030000_profile_location.sql` after the profile settings migration.

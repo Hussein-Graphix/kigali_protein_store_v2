@@ -15,7 +15,7 @@ export default function AccountPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [settings, setSettings] = useState({ name: '', phoneNumber: '', emailNotifications: false });
+  const [settings, setSettings] = useState({ name: '', phoneNumber: '', location: '', emailNotifications: false });
   const [settingsSubmitting, setSettingsSubmitting] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [settingsNotice, setSettingsNotice] = useState('');
@@ -26,6 +26,7 @@ export default function AccountPage() {
     setSettings({
       name: user.name,
       phoneNumber: user.phoneNumber,
+      location: user.location,
       emailNotifications: user.emailNotifications,
     });
   }, [user]);
@@ -136,6 +137,23 @@ export default function AccountPage() {
                     className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm"
                   />
                 </label>
+                <label className="block text-sm text-zinc-300">
+                  Location / delivery address
+                  <textarea
+                    maxLength={240}
+                    rows={2}
+                    value={settings.location}
+                    disabled={!user.locationAvailable}
+                    onChange={(event) => setSettings({ ...settings, location: event.target.value })}
+                    placeholder={user.locationAvailable ? 'Add your area or delivery address' : 'Apply the profile location migration to enable this field'}
+                    className="w-full px-3 py-3 mt-1 text-white bg-zinc-800 border border-zinc-700 rounded-sm disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                </label>
+                {!user.locationAvailable && (
+                  <p role="status" className="text-sm text-amber-300">
+                    Apply <code className="mx-1">20261217030000_profile_location.sql</code> in the Supabase SQL Editor to enable saved delivery locations.
+                  </p>
+                )}
                 <label className="flex items-start gap-3 text-sm text-zinc-300">
                   <input
                     type="checkbox"
